@@ -6,6 +6,7 @@ interface CurrentExerciseProps {
   isNumeric?: boolean;
   isCountdown?: boolean;
   sectionRef?: Ref<HTMLDivElement>;
+  position?: { index: number; total: number };
 }
 
 interface NextExerciseProps {
@@ -45,11 +46,17 @@ function getExerciseKey(item: FlattenedExercise | null): string {
   return `${exercise.type}-${loopInfo?.round || 0}-${JSON.stringify(exercise)}`;
 }
 
-export function CurrentExercise({ current, isNumeric, isCountdown, sectionRef }: CurrentExerciseProps) {
+export function CurrentExercise({
+  current,
+  isNumeric,
+  isCountdown,
+  sectionRef,
+  position,
+}: CurrentExerciseProps) {
   if (!current) return null;
 
   const currentKey = getExerciseKey(current);
-  const { label, instruction } = formatExercise(current, false);
+  const { label, instruction } = formatExercise(current, isCountdown);
 
   return (
     <div ref={sectionRef} className="text-center w-full max-w-2xl scroll-mt-4">
@@ -58,6 +65,11 @@ export function CurrentExercise({ current, isNumeric, isCountdown, sectionRef }:
           <p className="text-gray-400 text-sm uppercase tracking-wider">
             {isCountdown ? "Up Next" : "Current"}
           </p>
+          {position && (
+            <span className="px-2 py-0.5 bg-gray-700 text-gray-400 text-sm font-medium rounded">
+              {position.index}/{position.total}
+            </span>
+          )}
           {current.loopInfo && (
             <span className="px-2 py-0.5 bg-purple-500/30 text-purple-300 text-sm font-medium rounded">
               {current.loopInfo.round}/{current.loopInfo.totalRounds}

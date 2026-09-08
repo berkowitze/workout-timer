@@ -19,13 +19,16 @@ import { CurrentExercise, NextExercise } from "./ExerciseDisplay";
 const COUNTDOWN_DURATION = 10_000; // 10 seconds
 const LOW_BEEP_FREQ = 660;
 const HIGH_BEEP_FREQ = 880;
+const TICK_VOLUME = 0.5; // was 0.3 - louder across the board
+const BEEP_VOLUME = 0.55;
+const TONE_VOLUME = 0.6;
 
 // -----------------------------
 // Utilities
 // -----------------------------
 
 // Web Audio beep helper
-function createBeep(frequency: number, duration: number, volume = 0.3) {
+function createBeep(frequency: number, duration: number, volume = TICK_VOLUME) {
   try {
     const AudioCtor =
       window.AudioContext ||
@@ -48,6 +51,28 @@ function createBeep(frequency: number, duration: number, volume = 0.3) {
   } catch {
     // Audio may not be available in all environments
   }
+}
+
+// Plays a short sequence of notes, one beep per frequency, spaced `gap` ms apart.
+function playNoteSequence(frequencies: number[], noteDuration = 140, gap = 150) {
+  frequencies.forEach((freq, i) => {
+    setTimeout(() => createBeep(freq, noteDuration, TONE_VOLUME), i * gap);
+  });
+}
+
+// Descending trio - signals rest is starting.
+function playRestStartTone() {
+  playNoteSequence([880, 698, 523]);
+}
+
+// Ascending trio - signals a return to a real exercise after rest.
+function playRestEndTone() {
+  playNoteSequence([523, 698, 880]);
+}
+
+// Triumphant ascending quadruplet - signals the whole workout is done.
+function playFinishTone() {
+  playNoteSequence([523, 659, 784, 1047], 160, 170);
 }
 
 // Format time, always showing tenths when < 10 seconds
@@ -142,6 +167,7 @@ export function WorkoutRunner({
   }, []);
 
   const finishWorkout = useCallback(() => {
+    playFinishTone();
     setState("completed");
     fireConfetti();
     if (workoutStartTime.current !== null) {
@@ -167,7 +193,22 @@ export function WorkoutRunner({
         });
         if (remaining <= 0 && !beepsPlayed.current.has(0)) {
           beepsPlayed.current.add(0);
-          createBeep(HIGH_BEEP_FREQ, 200);
+          if (state === "countdown") {
+            // Entering the first exercise.
+            if (current?.exercise.type === "rest") {
+              playRestStartTone();
+            } else {
+              createBeep(HIGH_BEEP_FREQ, 200, BEEP_VOLUME);
+            }
+          } else if (currentIndex + 1 >= flat.length) {
+            // Last exercise finishing - finishWorkout() below plays the finish tone.
+          } else if (next?.exercise.type === "rest") {
+            playRestStartTone();
+          } else if (isRest) {
+            playRestEndTone();
+          } else {
+            createBeep(HIGH_BEEP_FREQ, 200, BEEP_VOLUME);
+          }
         }
       }
 
@@ -203,7 +244,18 @@ export function WorkoutRunner({
     return () => {
       if (raf.current) cancelAnimationFrame(raf.current);
     };
-  }, [state, isPaused, getRemaining, currentIndex, flat.length, finishWorkout, isTimed]);
+  }, [
+    state,
+    isPaused,
+    getRemaining,
+    currentIndex,
+    flat.length,
+    finishWorkout,
+    isTimed,
+    current,
+    next,
+    isRest,
+  ]);
 
   // Reset triggers on change
   useEffect(() => {
@@ -227,6 +279,25 @@ export function WorkoutRunner({
     onProgress?.(currentIndex);
   }, [currentIndex, onProgress]);
 
+  // Advance immediately to the next exercise (or finish, if this was the
+  // last one) - shared by the numeric "space to continue" flow and the
+  // skip button.
+  const handleSkip = useCallback(() => {
+    if (state !== "active") return;
+    if (currentIndex + 1 >= flat.length) {
+      finishWorkout();
+      return;
+    }
+    if (next?.exercise.type === "rest") {
+      playRestStartTone();
+    } else if (isRest) {
+      playRestEndTone();
+    }
+    setCurrentIndex((i) => i + 1);
+    setPhaseStartTime(Date.now());
+    setPausedAccum(0);
+  }, [state, currentIndex, flat.length, next, isRest, finishWorkout]);
+
   // Circle click handler
   const handleClick = useCallback(() => {
     if (state === "idle") {
@@ -243,13 +314,7 @@ export function WorkoutRunner({
     }
 
     if (state === "active" && current?.exercise.type === "numeric") {
-      if (currentIndex + 1 >= flat.length) {
-        finishWorkout();
-      } else {
-        setCurrentIndex((i) => i + 1);
-        setPhaseStartTime(Date.now());
-        setPausedAccum(0);
-      }
+      handleSkip();
       return;
     }
 
@@ -266,17 +331,7 @@ export function WorkoutRunner({
     }
 
     if (state === "completed") onComplete();
-  }, [
-    state,
-    current,
-    currentIndex,
-    flat.length,
-    pauseStart,
-    isPaused,
-    onComplete,
-    onStart,
-    finishWorkout,
-  ]);
+  }, [state, current, pauseStart, isPaused, onComplete, onStart, handleSkip]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -347,6 +402,7 @@ export function WorkoutRunner({
             isNumeric={current.exercise.type === "numeric"}
             isCountdown={state === "countdown"}
             sectionRef={currentSectionRef}
+            position={{ index: currentIndex + 1, total: flat.length }}
           />
         )}
 
@@ -363,6 +419,23 @@ export function WorkoutRunner({
           onClick={handleClick}
         />
 
+        {state === "active" && (
+          <button
+            onClick={handleSkip}
+            className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-300 transition-colors"
+          >
+            Skip
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M13 5l7 7-7 7M5 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+        )}
+
         {state === "active" && next && <NextExercise next={next} />}
 
         {state === "completed" && (
@@ -372,7 +445,7 @@ export function WorkoutRunner({
               <p className="text-gray-400">Great job crushing it!</p>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
               {!isSaved && (
                 <button
                   onClick={onSave}

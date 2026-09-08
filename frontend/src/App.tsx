@@ -38,14 +38,20 @@ function isAdminPath(): boolean {
 function readOAuthRedirect(): { isAuthenticated: boolean; pendingAction: PendingAction | null } {
   const params = new URLSearchParams(window.location.search);
   const token = params.get("token");
+  // Only consume the stash on an actual OAuth-redirect return (a ?token= is
+  // only ever present then). Reading it unconditionally on every mount would
+  // silently discard - or randomly resurrect - a stash left behind by an
+  // abandoned/cancelled Google login on some unrelated later page load.
+  let pendingAction: PendingAction | null = null;
   if (token) {
     window.history.replaceState({}, "", window.location.pathname);
     localStorage.setItem("auth_token", token);
+    pendingAction = consumePendingAction();
   }
 
   return {
     isAuthenticated: !!localStorage.getItem("auth_token"),
-    pendingAction: consumePendingAction(),
+    pendingAction,
   };
 }
 

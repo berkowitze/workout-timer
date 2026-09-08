@@ -56,7 +56,14 @@ NOT emit a single exercise named after the phrase itself. Invent a real sequence
 sum to roughly the requested total time. Only fall back to a single exercise if the
 text truly gives you nothing else to work with.
 - "10 minute ab workout" → several ab exercises (e.g. plank, crunches, leg raises,
-  bicycle crunches) summing to ~600s, NOT {"type":"timed","name":"ab workout","duration":600}."""
+  bicycle crunches) summing to ~600s, NOT {"type":"timed","name":"ab workout","duration":600}.
+
+NO DUPLICATE CLONES: If a phrase implies several instances of a category ("3
+stretches", "a couple warm-up moves", "some core exercises"), give each one a
+distinct, real, specific exercise name. Never represent them as copies of the same
+generic label distinguished only by a number - NOT "stretch (1)"/"stretch (2)"/
+"stretch (3)" - use actual different exercises, e.g. "hamstring stretch", "quad
+stretch", "calf stretch"."""
 
 NAME_SYSTEM_PROMPT = """Generate a short, catchy workout name (2-4 words) based on the exercises.
 Respond with the name only — no quotes, no explanation.
@@ -100,13 +107,30 @@ RESTRUCTURING: Some instructions change the workout's shape, not just a value -
 "split this into separate exercises", "break this down", "make these two exercises
 instead of one". For these, "leave everything else exactly as it was" means preserve
 the total time/volume and intent, NOT the exercise count or boundaries. Replace the
-single entry with multiple concrete exercises that add up to the same overall
-duration/reps. Do not just annotate or relabel the existing entry - actually add
-exercises to the list.
+single entry with multiple concrete, DISTINCT exercises that add up to the same
+overall duration/reps. Do not just annotate or relabel the existing entry - actually
+add exercises to the list, and never represent them as copies of the same exercise
+distinguished only by a number in the name - NOT "hamstring stretch (1)"/"hamstring
+stretch (2)"/"hamstring stretch (3)" - pick real, different exercises that fit the
+context, e.g. "hamstring stretch", "quad stretch", "calf stretch".
 Example: current [{"type":"timed","name":"ab workout","duration":600}], instruction
 "split it into different exercises" →
 [{"type":"timed","name":"plank","duration":60},
  {"type":"rest","duration":15},
  {"type":"numeric","name":"crunches","count":20},
  {"type":"rest","duration":15},
- {"type":"numeric","name":"leg raises","count":15}, ...] summing to ~600s total."""
+ {"type":"numeric","name":"leg raises","count":15}, ...] summing to ~600s total.
+Example: current [{"type":"timed","name":"hamstring stretch","duration":120}],
+instruction "split into 3 stretches of 40s each" →
+[{"type":"timed","name":"hamstring stretch","duration":40},
+ {"type":"timed","name":"quad stretch","duration":40},
+ {"type":"timed","name":"calf stretch","duration":40}]
+NOT three copies of "hamstring stretch (1)"/"(2)"/"(3)".
+
+REJECTIONS: If the instruction signals the previous result was wrong or insufficient
+("no", "not like that", "make them specific/different/real", "try again", "that's not
+right", "cmon") - that is a correction, not a fresh no-op request. You MUST change the
+output in the direction indicated, not return the same list again. If the ask is
+ambiguous, make a concrete, materially different choice rather than repeating the
+prior content verbatim - returning unchanged output is never an acceptable response
+to a rejection."""
