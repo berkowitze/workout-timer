@@ -28,7 +28,7 @@ export function Dialog({
         onClose();
       }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      className={`w-[calc(100vw-2rem)] ${wide ? "max-w-3xl" : "max-w-md"} max-h-[90dvh] overflow-auto rounded-2xl bg-board text-ink backdrop:bg-[#101b3b]/60`}
+      className={`w-[calc(100vw-2rem)] ${wide ? "max-w-3xl" : "max-w-md"} max-h-[90dvh] overflow-auto rounded-2xl bg-sheet text-ink shadow-[0_12px_48px_rgb(0_0_0/0.35)] backdrop:bg-black/60`}
     >
       <div className="p-5 sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-4">
