@@ -128,6 +128,13 @@ export function AuthForm({
           {creating ? "Sign in" : "Create an account"}
         </button>
       </p>
+      {creating && (
+        <p className="mt-2 text-center">
+          <a className="link text-soft" href="/privacy" target="_blank">
+            What's kept about you
+          </a>
+        </p>
+      )}
     </div>
   );
 }

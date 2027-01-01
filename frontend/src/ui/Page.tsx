@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { Buddy } from "./Buddy";
 
 /** Every page starts on the logo's left edge, however wide its content is. */
@@ -11,9 +12,17 @@ export function Page({
   className?: string;
   children: ReactNode;
 }) {
+  const { pathname } = useLocation();
   return (
     <div className={`mx-auto max-w-4xl px-4 pt-6 sm:pt-10 ${className}`}>
       <div className={width}>{children}</div>
+      {pathname !== "/privacy" && (
+        <footer className="mt-12">
+          <Link className="link inline-flex min-h-11 items-center text-soft" to="/privacy">
+            Privacy
+          </Link>
+        </footer>
+      )}
     </div>
   );
 }

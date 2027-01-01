@@ -56,6 +56,8 @@ def test_nothing_is_left(signed_in: Any, client: Any) -> None:
     save(me, visibility="public")
     run(me)
     typed(ME)
+    me.post("/api/visits", json={"anonymous_id": guest}, headers={"User-Agent": "Firefox"})
+    assert rows("visits") == 1
     with engine.begin() as c:
         c.execute(
             text("INSERT INTO password_resets SELECT 'x', id, now() + interval '1 hour' FROM users")

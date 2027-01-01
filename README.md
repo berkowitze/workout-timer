@@ -52,6 +52,8 @@ GitHub runs the same checks on pull requests and on `main`. The commit hook chec
 - `backend/services/sessions.py`: sign-in state.
 - `backend/services/ai_budget.py`: what the AI may cost. Add a price there when adding a model.
 - `backend/services/alerts.py`: emails errors. Anything logged at ERROR is sent.
+- `backend/services/visits.py`: where people come from and what they do next, shown on the admin page. Add `?from=name` to a link you post to count it separately.
+- `frontend/src/pages/Privacy.tsx`: says what is stored and who it is sent to. Change it whenever that changes.
 - `backend/services/previews.py`: what a shared link looks like in a chat. Needs the built frontend, so not `npm run dev`.
 - `frontend/src/timer/engine.ts`: the clock, as pure functions. `session.ts` connects it to sound, speech and saving.
 - `frontend/src/lib/workout.ts`: the workout format and everything worked out from it.

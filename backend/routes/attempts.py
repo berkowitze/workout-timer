@@ -9,7 +9,7 @@ from flask.typing import ResponseReturnValue
 
 from db import get_db
 from errors import ApiError, json_body
-from models import ParseEvent, Workout, WorkoutAttempt
+from models import ParseEvent, Visit, Workout, WorkoutAttempt
 from ratelimit import limiter
 from routes.workouts import clean_exercises, parse_id
 from services.sessions import current_user, require_user
@@ -148,8 +148,9 @@ def claim_guest_runs() -> Response:
         .filter(WorkoutAttempt.anonymous_id == str(anonymous_id), WorkoutAttempt.user_id.is_(None))
         .update({"user_id": user.id, "anonymous_id": None}, synchronize_session=False)
     )
-    db.query(ParseEvent).filter(
-        ParseEvent.anonymous_id == str(anonymous_id), ParseEvent.user_id.is_(None)
-    ).update({"user_id": user.id, "anonymous_id": None}, synchronize_session=False)
+    for table in (ParseEvent, Visit):
+        db.query(table).filter(
+            table.anonymous_id == str(anonymous_id), table.user_id.is_(None)
+        ).update({"user_id": user.id, "anonymous_id": None}, synchronize_session=False)
     db.commit()
     return jsonify({"claimed": claimed})
