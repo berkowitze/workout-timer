@@ -15,7 +15,11 @@ export default function Login() {
           Google sign-in didn't finish. Try again, or use your email.
         </p>
       )}
-      <AuthForm next="/" onDone={() => void navigate("/", { replace: true })} />
+      <AuthForm
+        startForgot={params.has("forgot")}
+        next="/"
+        onDone={() => void navigate("/", { replace: true })}
+      />
     </div>
   );
 }

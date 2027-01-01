@@ -27,6 +27,10 @@ To run two checkouts at once: `BACKEND_PORT=5002 FRONTEND_PORT=5174 make dev`. T
 | `FRONTEND_URL` | Local only: `http://localhost:5173`. `make dev` sets it |
 | `SECRET_KEY` | Optional. Derived from another secret if missing |
 | `PARSE_MODELS` | Optional. Overrides the model order, e.g. `openai:gpt-6-luna@low` |
+| `RESEND_API_KEY` | Email, through [Resend](https://resend.com). Without it there are no alerts and no password reset |
+| `ALERT_EMAIL` | Who to email when the server or someone's browser hits an error |
+| `MAIL_FROM` | Turns on password reset, e.g. `Countdown <hello@example.com>`. The domain has to be verified in Resend |
+| `SITE_URL` | Optional. Where links in emails point. Defaults to the Railway domain |
 | `AI_DAILY_BUDGET_USD` | Optional, default 5. The most the AI may cost per UTC day. 0 switches it off |
 | `AI_USER_DAILY` | Optional, default 100. Text requests per account per day |
 | `AI_GUEST_TRIES` | Optional, default 3. Text requests without an account, in total |
@@ -47,6 +51,7 @@ GitHub runs the same checks on pull requests and on `main`. The commit hook chec
 - `backend/parsing/`: text to workout. `evals/` measures it.
 - `backend/services/sessions.py`: sign-in state.
 - `backend/services/ai_budget.py`: what the AI may cost. Add a price there when adding a model.
+- `backend/services/alerts.py`: emails errors. Anything logged at ERROR is sent.
 - `backend/services/previews.py`: what a shared link looks like in a chat. Needs the built frontend, so not `npm run dev`.
 - `frontend/src/timer/engine.ts`: the clock, as pure functions. `session.ts` connects it to sound, speech and saving.
 - `frontend/src/lib/workout.ts`: the workout format and everything worked out from it.

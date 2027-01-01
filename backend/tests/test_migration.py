@@ -25,6 +25,7 @@ def test_upgrade_carries_existing_data_over(monkeypatch: Any) -> None:
     backend = Path(__file__).parent.parent
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "migrations"))
+    config.config_file_name = None  # or alembic replaces this process's logging setup
     import config as app_config
 
     monkeypatch.setattr(app_config, "DATABASE_URL", url)

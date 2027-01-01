@@ -14,6 +14,7 @@ from db import get_db
 from errors import ApiError, json_body
 from models import User
 from ratelimit import limiter
+from services import password_reset
 from services.sessions import current_user, end_all_sessions, sign_in, sign_out
 
 log = logging.getLogger(__name__)
@@ -46,6 +47,14 @@ def _credentials() -> tuple[str, str]:
     return email.strip().lower(), password
 
 
+def _hash_new(password: str) -> str:
+    if len(password) < MIN_PASSWORD:
+        raise ApiError(400, f"Use at least {MIN_PASSWORD} characters.", "weak_password")
+    if len(password.encode()) > MAX_PASSWORD_BYTES:
+        raise ApiError(400, "That password is too long.", "weak_password")
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
 @auth_bp.get("/auth/me")
 def me() -> Response:
     """Always 200. "Nobody is signed in" is an answer, not an error."""
@@ -61,15 +70,8 @@ def register() -> ResponseReturnValue:
     email, password = _credentials()
     if len(email) > 255 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ApiError(400, "That doesn't look like an email address.", "bad_email")
-    if len(password) < MIN_PASSWORD:
-        raise ApiError(400, f"Use at least {MIN_PASSWORD} characters.", "weak_password")
-    if len(password.encode()) > MAX_PASSWORD_BYTES:
-        raise ApiError(400, "That password is too long.", "weak_password")
-
     db = get_db()
-    user = User(
-        email=email, password_hash=bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-    )
+    user = User(email=email, password_hash=_hash_new(password))
     db.add(user)
     try:
         db.commit()
@@ -93,6 +95,38 @@ def login() -> Response:
             "That email and password don't match. If you signed up with Google, use that button.",
             "bad_credentials",
         )
+    sign_in(user)
+    return jsonify({"user": _user_json(user)})
+
+
+@auth_bp.post("/auth/password/forgot")
+@limiter.limit("5/minute;20/hour")
+def forgot_password() -> ResponseReturnValue:
+    """Always the same answer, so it does not reveal who has an account."""
+    email = json_body().get("email")
+    if not isinstance(email, str) or not email.strip():
+        raise ApiError(400, "Enter your email.", "missing_fields")
+    if not password_reset.is_available():
+        raise ApiError(503, "Password reset isn't available right now.", "reset_unavailable")
+    password_reset.request(email.strip().lower())
+    return "", 204
+
+
+@auth_bp.post("/auth/password/reset")
+@limiter.limit("10/minute")
+def reset_password() -> Response:
+    data = json_body()
+    token, password = data.get("token"), data.get("password")
+    if not isinstance(token, str) or not isinstance(password, str):
+        raise ApiError(400, "Enter a new password.", "missing_fields")
+    hashed = _hash_new(password)  # before the link is used up, so a bad one can be retried
+    user = password_reset.redeem(get_db(), token)
+    if user is None:
+        raise ApiError(
+            400, "This link has expired or was already used. Ask for a new one.", "bad_link"
+        )
+    user.password_hash = hashed
+    end_all_sessions(user.id)  # whoever else was signed in may be why it is being changed
     sign_in(user)
     return jsonify({"user": _user_json(user)})
 

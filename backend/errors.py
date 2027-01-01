@@ -46,7 +46,7 @@ def init_app(app: Flask) -> None:
     @app.errorhandler(OperationalError)
     def _database(e: OperationalError) -> ResponseReturnValue:
         # Must never look like a 401: a database blip should not sign anyone out.
-        log.error("database unavailable: %s", e)
+        log.error("database unavailable", exc_info=e)
         return (
             jsonify(
                 {"error": "The server is briefly unavailable. Try again.", "code": "unavailable"}

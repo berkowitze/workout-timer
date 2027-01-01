@@ -23,6 +23,7 @@ for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "CEREBRAS_API
     os.environ[key] = "test"
 os.environ["GOOGLE_CLIENT_ID"] = os.environ["GOOGLE_CLIENT_SECRET"] = "test"
 os.environ["GOOGLE_REDIRECT_URI"] = ""
+os.environ["RESEND_API_KEY"] = os.environ["ALERT_EMAIL"] = os.environ["MAIL_FROM"] = ""
 
 # Real hashing is slow on purpose, which only wastes time here.
 _gensalt = bcrypt.gensalt
@@ -41,6 +42,7 @@ def _database() -> Iterator[None]:
     backend = Path(__file__).parent.parent
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "migrations"))
+    config.config_file_name = None  # or alembic replaces this process's logging setup
     command.upgrade(config, "head")
     yield
     from db import engine
@@ -55,9 +57,11 @@ def _clean(_database: None) -> Iterator[None]:
     from db import engine
     from models import Base
     from ratelimit import limiter
+    from services import alerts
 
     yield
     limiter.reset()
+    alerts.reset()
     with engine.begin() as c:
         c.execute(text("TRUNCATE " + ", ".join(Base.metadata.tables) + " CASCADE"))
 
