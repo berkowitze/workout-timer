@@ -3,6 +3,7 @@ import { requireSignIn, useUser } from "../../lib/auth";
 import Exercises from "./Exercises";
 import { Choice } from "./parts";
 import Usage from "./Usage";
+import Visitors from "./Visitors";
 import Workouts from "./Workouts";
 
 export default function Admin() {
@@ -39,6 +40,7 @@ export default function Admin() {
           </div>
           {tab === "usage" ? (
             <>
+              <Visitors />
               <Usage />
               <Workouts />
             </>

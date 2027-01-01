@@ -180,6 +180,29 @@ class ParseEvent(Base):
     )
 
 
+class Visit(Base):
+    """Someone arriving at the site, at most once a day for each way they came.
+    Only services/visits.py reads and writes these."""
+
+    __tablename__ = "visits"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # A guest has anonymous_id instead, until they sign in and it is claimed.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    anonymous_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    source: Mapped[str] = mapped_column(String(60), nullable=False)
+    # Set when they arrived on someone else's shared workout.
+    workout_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("workouts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+
+
 class AiUsage(Base):
     """Running counts behind the AI limits. Only services/ai_budget.py writes here.
 

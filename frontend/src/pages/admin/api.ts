@@ -26,6 +26,20 @@ export interface Summary {
     ad_hoc_attempts: number;
   };
 }
+/** People who first came in the period, by how they arrived, and what they have done since. */
+export interface SourceRow {
+  source: string;
+  people: number;
+  built: number;
+  started: number;
+  finished: number;
+  signed_up: number;
+  came_back: number;
+}
+export interface Visits {
+  sources: SourceRow[];
+  links: { shared: number; opened: number; started: number };
+}
 export interface Point {
   date: string;
   count: number;
@@ -65,6 +79,7 @@ export interface Term {
 
 export const admin = {
   summary: () => request<Summary>("GET", "/admin/summary"),
+  visits: (days: number) => request<Visits>("GET", `/admin/visits?days=${days}`),
   timeseries: (metric: Metric, days: number) =>
     request<Point[]>("GET", `/admin/timeseries?metric=${metric}&days=${days}`),
   workouts: (sort: Sort) => request<WorkoutRow[]>("GET", `/admin/workouts?sort=${sort}&limit=50`),

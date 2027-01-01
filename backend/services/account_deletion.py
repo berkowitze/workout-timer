@@ -7,7 +7,7 @@ from models import AiUsage, ParseEvent, User, Workout, WorkoutAttempt
 
 
 def delete_account(db: Session, user: User) -> None:
-    """Sessions and password reset links go with the user row, by cascade."""
+    """Sessions, visits and password reset links go with the user row, by cascade."""
     # Includes copies made for runs from before they signed in, which have no owner.
     ran = list(
         db.scalars(

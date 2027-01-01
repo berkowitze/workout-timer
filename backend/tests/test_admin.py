@@ -11,6 +11,7 @@ ID = str(uuid.uuid4())
 ROUTES = [
     ("get", "/api/admin/summary"),
     ("get", "/api/admin/timeseries?metric=signups"),
+    ("get", "/api/admin/visits"),
     ("get", "/api/admin/workouts"),
     ("get", f"/api/admin/workouts/{ID}/attempts"),
     ("get", "/api/admin/exercises"),

@@ -16,6 +16,7 @@ from routes.attempts import attempts_bp
 from routes.auth import auth_bp, oauth
 from routes.client_errors import client_errors_bp
 from routes.exercises import exercises_bp
+from routes.visits import visits_bp
 from routes.workouts import workouts_bp
 from services import alerts, previews, sessions
 
@@ -38,7 +39,10 @@ def create_app() -> Flask:
         module.init_app(app)
     limiter.init_app(app)
     oauth.init_app(app)
-    for bp in (auth_bp, workouts_bp, ai_bp, attempts_bp, admin_bp, exercises_bp, client_errors_bp):
+    for bp in (
+        auth_bp, workouts_bp, ai_bp, attempts_bp, admin_bp, exercises_bp, client_errors_bp,
+        visits_bp,
+    ):  # fmt: skip
         app.register_blueprint(bp, url_prefix="/api")
 
     @app.get("/api/health")
