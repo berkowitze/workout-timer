@@ -32,12 +32,12 @@ def test_unhandled_error_is_emailed_without_what_people_typed(
 
     c = signed_in()
     monkeypatch.setattr(routes.workouts, "clean_name", lambda _: 1 / 0)
-    r = c.post("/api/workouts?q=private", json={"name": "my secret"})
+    r = c.post("/api/workouts?q=hush-hush", json={"name": "my secret"})
     assert r.status_code == 500
     [(subject, body)] = inbox
     assert subject == "Countdown: ZeroDivisionError"
     assert "POST /api/workouts\n" in body and "routes/workouts.py" in body
-    assert "secret" not in body and "private" not in body
+    assert "secret" not in body and "hush-hush" not in body
 
 
 def test_database_errors_hide_their_values(inbox: Any, app: Any) -> None:
