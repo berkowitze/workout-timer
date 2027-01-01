@@ -27,6 +27,18 @@ export function blockSeconds(length: number): number {
   return UNITS.find((u) => length / u <= 60) ?? length / 60;
 }
 
+/**
+ * How full the tank looks, 0 to 1. A small lie: it stays at the brim while it is being
+ * poured, then catches up with the real time over the next few seconds. Otherwise time
+ * spent filling means nobody ever sees it full. The ring and the number never do this.
+ */
+export function tankLevel(left: number, length: number): number {
+  const hold = Math.min(1500, length * 0.12);
+  const catchUp = Math.min(5000, length * 0.35);
+  const t = Math.min(1, Math.max(0, (length - left - hold) / catchUp));
+  return 1 - (1 - left / length) * t * t * (3 - 2 * t);
+}
+
 interface Bubble {
   x: number;
   y: number;
@@ -149,12 +161,12 @@ export function createOrb(canvas: HTMLCanvasElement) {
     previous = { at: now, frame };
 
     const timed = frame.left !== null && !!frame.length;
-    const share = timed ? frame.left! / frame.length! : 0.62;
+    const share = timed ? tankLevel(frame.left!, frame.length!) : 0.62;
     // Falls from 1 to 0 over the last seconds, so the liquid is flat by the time it runs out.
     const settle = timed ? Math.min(1, Math.max(0, (frame.left! - 1000) / 6000)) : 1;
     flow += ((frame.running ? 1 : 0) - flow) * (1 - Math.exp(-dt * 4));
     clock += dt * flow;
-    level = calm ? share : level + (share - level) * (1 - Math.exp(-dt * 5));
+    level = calm ? share : level + (share - level) * (1 - Math.exp(-dt * 7));
     thump *= Math.exp(-dt * 6);
     if (!calm) simulate(dt);
 
@@ -193,10 +205,12 @@ export function createOrb(canvas: HTMLCanvasElement) {
     ctx.fillStyle = colours.well;
     ctx.fill();
     ctx.clip();
-    const surface = tank - 2 * tank * level * 0.94;
+    // Slightly over the top when full, and no waves there, so that full has no gap.
+    const surface = tank - 2 * tank * level * 1.02;
+    const room = Math.min(1, Math.max(0, (1 - level) / 0.1));
     const swell = calm
       ? 0
-      : tank * (frame.tone === "rest" ? 0.013 : 0.019) * (0.25 + 0.75 * flow) * settle;
+      : tank * (frame.tone === "rest" ? 0.013 : 0.019) * (0.25 + 0.75 * flow) * settle * room;
     const pace = frame.tone === "rest" ? 0.8 : 1.3;
     const top = (x: number, layer: number) => {
       const u = x / tank;
@@ -207,7 +221,7 @@ export function createOrb(canvas: HTMLCanvasElement) {
         surface +
         swell * Math.sin(u * 3.1 + clock * pace + layer * 2.3) +
         swell * 0.5 * Math.sin(u * 5.7 - clock * pace * 1.35 + layer) -
-        tank * splash * settle * (layer ? 0.6 : 1) -
+        tank * splash * settle * room * (layer ? 0.6 : 1) -
         layer * swell * 0.7
       );
     };
