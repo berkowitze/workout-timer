@@ -11,10 +11,12 @@ export function Menu({
   label,
   items,
   icon = "more",
+  buttonClass = "",
 }: {
   label: string;
   items: MenuItem[];
   icon?: IconName;
+  buttonClass?: string;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -47,7 +49,7 @@ export function Menu({
     <div ref={root} className="relative" onKeyDown={onKeyDown}>
       <button
         ref={button}
-        className="btn-icon"
+        className={`btn-icon ${buttonClass}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -65,7 +67,7 @@ export function Menu({
             <button
               key={item.label}
               role="menuitem"
-              className={`block min-h-11 w-full rounded-lg px-3 text-left font-semibold hover:bg-board focus-visible:bg-board ${item.danger ? "text-danger" : ""}`}
+              className={`block min-h-11 w-full rounded-xl px-3 text-left font-semibold hover:bg-board focus-visible:bg-board ${item.danger ? "text-danger" : ""}`}
               onClick={() => {
                 setOpen(false);
                 item.onSelect();

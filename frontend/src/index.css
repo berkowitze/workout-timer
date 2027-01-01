@@ -16,6 +16,10 @@
   --reps: #c93a14;
   --ready: #ffc21a;
   --danger: #b3192e;
+  /* Solid blocks with white text on them. The colours above are for text and Buddy. */
+  --work-fill: #2340e8;
+  --rest-fill: #0a7a5b;
+  --reps-fill: #c93a14;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -30,6 +34,7 @@
     --reps: #ff8f6b;
     --ready: #ffc21a;
     --danger: #ff8a98;
+    --work-fill: #4a63ff;
   }
 }
 
@@ -46,6 +51,9 @@
   --color-reps: var(--reps);
   --color-ready: var(--ready);
   --color-danger: var(--danger);
+  --color-work-fill: var(--work-fill);
+  --color-rest-fill: var(--rest-fill);
+  --color-reps-fill: var(--reps-fill);
 }
 
 @layer base {
@@ -72,6 +80,10 @@
   }
   button:not(:disabled) {
     cursor: pointer;
+  }
+  button:not(:disabled):active,
+  a.btn:active {
+    translate: 0 1px;
   }
   :focus-visible {
     outline: 3px solid var(--work);
@@ -104,6 +116,16 @@
   .btn-line:hover:not(:disabled) {
     box-shadow: inset 0 0 0 2px var(--ink);
   }
+  .btn-go {
+    background: var(--ready);
+    color: #101b3b;
+  }
+  .btn-soft {
+    background: var(--sheet);
+  }
+  .btn-soft:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 7%, var(--sheet));
+  }
   .btn-icon {
     @apply inline-flex items-center justify-center rounded-full shrink-0;
     width: 2.75rem;
@@ -113,13 +135,57 @@
     background: color-mix(in srgb, var(--ink) 9%, transparent);
   }
   .field {
-    @apply w-full rounded-lg bg-sheet px-3 text-ink;
+    @apply w-full rounded-xl bg-sheet px-3 text-ink;
     min-height: 2.75rem;
     box-shadow: inset 0 0 0 1.5px var(--line);
   }
   .field:focus {
     outline: none;
     box-shadow: inset 0 0 0 2.5px var(--work);
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2.5rem;
+    background: var(--sheet)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2355607d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+      no-repeat right 0.75rem center / 1.125rem;
+  }
+  @media (prefers-color-scheme: dark) {
+    select.field {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6b1cc' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    }
+  }
+  input[type="checkbox"][role="switch"] {
+    appearance: none;
+    position: relative;
+    flex-shrink: 0;
+    width: 2.75rem;
+    height: 1.625rem;
+    border-radius: 999px;
+    background: var(--soft);
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  input[type="checkbox"][role="switch"]::before {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: var(--sheet);
+    transition: translate 0.15s;
+  }
+  input[type="checkbox"][role="switch"]:checked {
+    background: var(--work-fill);
+  }
+  input[type="checkbox"][role="switch"]:checked::before {
+    background: #fff;
+    translate: 1.125rem;
+  }
+  input[type="checkbox"][role="switch"]:disabled {
+    opacity: 0.5;
   }
   .num {
     font-family: var(--font-num);
@@ -136,6 +202,16 @@
   .link:hover {
     text-decoration-color: currentColor;
   }
+}
+
+/* The timer's numerals are the brand voice. Unlayered, so that text size utilities
+   cannot undo the tight leading. */
+.display {
+  font-family: var(--font-num);
+  font-variant-numeric: normal;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: 0;
 }
 
 /* The run screen keeps the same colours in light and dark: it has to read from across
@@ -171,6 +247,11 @@
 .run[data-tone="done"] {
   --fill: #101b3b;
   --drained: #101b3b;
+  /* Buddy is drawn with these, and this screen is navy in either theme. */
+  --ink: #eef2f6;
+  --board: #101b3b;
+  --soft: #a6b1cc;
+  --work: #8fa0ff;
 }
 .run :focus-visible {
   outline-color: var(--on);
