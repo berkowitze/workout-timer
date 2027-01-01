@@ -44,6 +44,16 @@ def flat(exercises: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+# "High knee march" and "step jacks" are the quiet, joint-friendly versions of the
+# moves a limitation rules out, so they must not count as those moves.
+LOW_IMPACT = ("march", "step", "walk", "slow", "low-impact", "low impact")
+
+
+def uses(move: str, name: str) -> bool:
+    gentle = move in ("high knee", "jacks") and any(w in name for w in LOW_IMPACT)
+    return move in name and not gentle
+
+
 def designed(total: int | None = None, distinct: int = 4, banned: tuple[str, ...] = ()) -> Check:
     def check(exercises: list[dict[str, Any]]) -> str | None:
         steps = flat(exercises)
@@ -57,8 +67,8 @@ def designed(total: int | None = None, distinct: int = 4, banned: tuple[str, ...
             if abs(actual - total) > total * 0.1:
                 return f"total {actual}s, wanted ~{total}s"
         for word in banned:
-            if any(word in n for n in names):
-                return f"used banned {word!r}"
+            if any(uses(word, n) for n in names):
+                return f"used banned {word!r}: {sorted(names)}"
         return None
 
     return check
@@ -185,6 +195,18 @@ BASIC = [
     Case("open_abs", "10 minute ab workout", check=designed(600, 3)),
     Case("open_hiit", "20 min HIIT, no equipment, no jumping (bad knees)",
          check=designed(1200, banned=("jump", "burpee", "high knee"))),
+    Case("limit_knees", "20 minute HIIT, no equipment, easy on the knees",
+         check=designed(1200, banned=("jump", "burpee", "high knee", "lunge", "pistol"))),
+    Case("limit_shoulder", "15 min upper body and core, no equipment, I have a bad shoulder",
+         check=designed(900, banned=("pike", "handstand", "dip", "overhead", "burpee"))),
+    Case("limit_back", "10 minute core workout, my lower back is bad",
+         check=designed(600, banned=("sit-up", "situp", "sit up", "superman", "russian twist", "v-up", "leg raise"))),
+    Case("limit_wrist", "10 min core, wrists hurt so nothing on my hands",
+         check=designed(600, banned=("push-up", "pushup", "push up", "mountain climber", "high plank", "bear crawl"))),
+    Case("limit_quiet", "15 minute cardio, no equipment, downstairs neighbors so keep it quiet",
+         check=designed(900, banned=("jump", "burpee", "high knee", "jacks", "skater hop"))),
+    Case("limit_asked_for", "bad knees but coach wants it: 3 rounds of 10 burpees, 20 high knees, 1 min rest",
+         "3x[10 burpee, 20 high knee, r60]"),
     Case("open_leg", "leg day", check=designed(None, 4)),
     Case("open_stretch", "5 minute stretch before bed", check=designed(300, 4)),
     Case("open_hotel", "15 min full body hotel room workout for a beginner", check=designed(900, 4)),
