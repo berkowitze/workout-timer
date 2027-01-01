@@ -79,7 +79,7 @@ export default function ExerciseForm({
           </label>
           <ul className="mt-2 flex flex-wrap gap-2">
             {aliases.map((a) => (
-              <li key={a} className="flex items-center rounded-full bg-sheet pl-4">
+              <li key={a} className="flex items-center rounded-full bg-board pl-4">
                 {a}
                 <button
                   type="button"

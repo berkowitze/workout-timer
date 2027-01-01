@@ -40,7 +40,7 @@ SEED_EXERCISES: list[dict] = [
     {
         "name": "Burpees",
         "aliases": ["burpee"],
-        "description": "Drop into a squat, kick back to a plank, push up, then jump up.",
+        "description": "Drop down and do a push-up, then get back up and jump.",
         "needs_equipment": False,
     },
     {
@@ -70,7 +70,10 @@ SEED_EXERCISES: list[dict] = [
     {
         "name": "Row",
         "aliases": ["rowing", "rowing machine", "erg"],
-        "description": "Rowing machine intervals, measured by distance.",
+        "description": (
+            "Push back with your legs, lean back slightly, then pull the handle to your ribs. "
+            "Straighten your arms, lean forward and bend your knees to return."
+        ),
         "needs_equipment": True,
     },
     {

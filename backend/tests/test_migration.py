@@ -6,12 +6,13 @@ from typing import Any
 
 from sqlalchemy import create_engine, text
 
+from scripts.seed_exercises import SEED_EXERCISES
 from tests.conftest import _ADMIN_URL
 
 OLD = "a6ae33e9a0a4"
 
 
-def test_upgrade_gives_private_workouts_to_whoever_ran_them(monkeypatch: Any) -> None:
+def test_upgrade_carries_existing_data_over(monkeypatch: Any) -> None:
     from alembic import command
     from alembic.config import Config
 
@@ -50,10 +51,23 @@ def test_upgrade_gives_private_workouts_to_whoever_ran_them(monkeypatch: Any) ->
                 ),
                 {"i": uuid.uuid4(), "w": w, "u": me},
             )
+    old_burpee = "Drop into a squat, kick back to a plank, push up, then jump up."
+    with engine.begin() as c:
+        for exercise, description in (("Burpees", old_burpee), ("Row", "Edited in admin")):
+            c.execute(
+                text(
+                    "INSERT INTO exercises (id, name, aliases, description, needs_equipment) "
+                    "VALUES (:i, :n, '[]', :d, false)"
+                ),
+                {"i": uuid.uuid4(), "n": exercise, "d": description},
+            )
     command.upgrade(config, "head")
     with engine.connect() as c:
+        described = dict(c.execute(text("SELECT name, description FROM exercises")).all())  # type: ignore[arg-type]
         owners = dict(c.execute(text("SELECT id, user_id FROM workouts")).all())  # type: ignore[arg-type]
     assert owners == {mine: me, shared: None}
+    seeded = {e["name"]: e["description"] for e in SEED_EXERCISES}
+    assert described == {"Burpees": seeded["Burpees"], "Row": "Edited in admin"}
     command.downgrade(config, OLD)
     engine.dispose()
     with admin.connect() as c:
