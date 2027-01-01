@@ -1,4 +1,5 @@
 import { api, ApiError, setSignedOutHandler, type User } from "./api";
+import { forgetSaved, getDraft } from "./draft";
 import { guestId } from "./id";
 import { createStore, useStore } from "./store";
 
@@ -74,6 +75,16 @@ export async function signOut(): Promise<void> {
   await api.logout();
   epoch++;
   userStore.set(null);
+}
+
+/** `email` is what was typed to confirm it. */
+export async function deleteAccount(email: string): Promise<void> {
+  await api.deleteAccount(email);
+  epoch++;
+  userStore.set(null);
+  // What is on the board stays, as a workout that has not been saved.
+  const { savedId } = getDraft();
+  if (savedId) forgetSaved(savedId);
 }
 
 /** Resolves true once signed in, or false if the person closes the dialog. */
