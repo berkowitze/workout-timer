@@ -139,10 +139,14 @@ export default function Privacy() {
             Visits are deleted after a year, and scrambled internet addresses after about a month.
           </li>
           <li>
-            Everything else in your account is kept until you delete it. Choose Delete account from
-            the account menu. That removes your account, saved workouts, history, visits and what
-            you typed, straight away. If someone else has run a workout you shared, a copy stays in
-            their history with nothing to say it was yours.
+            Everything else in your account is kept until you delete the account. Choose Delete
+            account from the account menu. That removes your account, saved workouts, history,
+            visits and what you typed, straight away. If someone else has run a workout you shared,
+            a copy stays in their history with nothing to say it was yours.
+          </li>
+          <li>
+            Deleting a single workout takes it out of your library and stops its link working, but
+            it's still stored until you delete your account, because your history refers to it.
           </li>
           <li>
             Without an account, what you typed and ran has no set end date yet. To have it deleted,
