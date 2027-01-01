@@ -35,6 +35,10 @@ npm run dev                     # http://localhost:5173, proxies /api
 | `FRONTEND_URL` | Local only: `http://localhost:5173` |
 | `SECRET_KEY` | Optional. Derived from another secret if missing |
 | `PARSE_MODELS` | Optional. Overrides the model order, e.g. `openai:gpt-6-luna@low` |
+| `AI_DAILY_BUDGET_USD` | Optional, default 5. The most the AI may cost per UTC day. 0 switches it off |
+| `AI_USER_DAILY` | Optional, default 100. Text requests per account per day |
+| `AI_GUEST_TRIES` | Optional, default 3. Text requests without an account, in total |
+| `AI_GUEST_IP_DAILY` | Optional, default 15. Guest text requests per network address per day |
 
 ## Check it
 
@@ -48,9 +52,17 @@ cd backend && venv/bin/python -m evals.run -v     # parsing accuracy, calls the 
 
 - `backend/parsing/`: text to workout. `evals/` measures it.
 - `backend/services/sessions.py`: sign-in state.
+- `backend/services/ai_budget.py`: what the AI may cost. Add a price there when adding a model.
 - `frontend/src/timer/engine.ts`: the clock, as pure functions. `session.ts` connects it to sound, speech and saving.
 - `frontend/src/lib/workout.ts`: the workout format and everything worked out from it.
 
 ## Deploy
 
 Railway builds the `Dockerfile`, which runs migrations and then starts the server. Set the variables above, except `FRONTEND_URL`.
+
+To see what the AI has cost:
+
+```sql
+SELECT period, scope, requests, cost_micros / 1e6 AS dollars FROM ai_usage
+WHERE scope IN ('total', 'guests') OR scope LIKE 'model:%' ORDER BY period DESC, scope;
+```

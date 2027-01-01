@@ -6,6 +6,7 @@ in config and a fallback can sit on a different vendor from the primary.
 
 import json
 import os
+from collections.abc import Callable
 from functools import cache
 from typing import Any
 
@@ -18,6 +19,9 @@ _OPENAI_COMPATIBLE = {
     "cerebras": ("https://api.cerebras.ai/v1", "CEREBRAS_API_KEY"),
 }
 MAX_OUTPUT_TOKENS = 8000
+
+# Told (input tokens, output tokens) as soon as they are known, even if the answer is unusable.
+Report = Callable[[int, int], None]
 
 
 class LLMError(Exception):
@@ -59,6 +63,7 @@ def _ask_anthropic(
     content: str,
     schema: dict[str, Any],
     timeout: float,
+    report: Report,
 ) -> str:
     output_config: dict[str, Any] = {"format": {"type": "json_schema", "schema": schema}}
     if effort:
@@ -71,6 +76,7 @@ def _ask_anthropic(
         output_config=output_config,
         timeout=timeout,
     )
+    report(response.usage.input_tokens, response.usage.output_tokens)
     if response.stop_reason != "end_turn":  # refusal, max_tokens, schema_enforcement_failed
         raise LLMError(f"stopped early: {response.stop_reason}")
     return "".join(block.text for block in response.content if block.type == "text")
@@ -84,6 +90,7 @@ def _ask_openai(
     content: str,
     schema: dict[str, Any],
     timeout: float,
+    report: Report,
 ) -> str:
     options: dict[str, Any] = {"reasoning_effort": effort} if effort else {}
     response = _openai(provider).chat.completions.create(
@@ -97,6 +104,8 @@ def _ask_openai(
         timeout=timeout,
         **options,
     )
+    if response.usage:
+        report(response.usage.prompt_tokens, response.usage.completion_tokens)
     choice = response.choices[0]
     if choice.finish_reason != "stop" or choice.message.refusal:
         raise LLMError(f"stopped early: {choice.message.refusal or choice.finish_reason}")
@@ -104,17 +113,24 @@ def _ask_openai(
 
 
 def complete_json(
-    spec: str, system: str, content: str, schema: dict[str, Any], timeout: float = 20.0
+    spec: str,
+    system: str,
+    content: str,
+    schema: dict[str, Any],
+    timeout: float = 20.0,
+    report: Report = lambda *_: None,
 ) -> Any:
     """Return the parsed JSON, or raise LLMError."""
     provider, model, effort = split_model(spec)
     try:
         if provider == "anthropic":
-            text = _ask_anthropic(model, effort, system, content, schema, timeout)
+            text = _ask_anthropic(model, effort, system, content, schema, timeout, report)
         else:
-            text = _ask_openai(provider, model, effort, system, content, schema, timeout)
+            text = _ask_openai(provider, model, effort, system, content, schema, timeout, report)
         return json.loads(text)
     except (anthropic.APIError, openai.APIError) as e:
+        if isinstance(e, anthropic.APIStatusError | openai.APIStatusError):
+            report(0, 0)  # refused, so not billed. A timeout might be, so it stays unreported.
         raise LLMError(f"{type(e).__name__}: {str(e)[:300]}") from e
     except json.JSONDecodeError as e:
         raise LLMError("response was not valid JSON") from e

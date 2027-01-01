@@ -106,17 +106,19 @@ export const api = {
       current_exercises?: Exercise[];
       current_name?: string;
       session_id?: string;
+      /** Only when signed out. Gets a few tries without an account. */
+      anonymous_id?: string;
     },
     signal?: AbortSignal
   ) =>
-    request<{ name: string; exercises: Exercise[]; session_id: string }>(
-      "POST",
-      "/parse-workout",
-      body,
-      {
-        signal,
-      }
-    ),
+    request<{
+      name: string;
+      exercises: Exercise[];
+      session_id: string;
+      guest_tries_left: number | null;
+    }>("POST", "/parse-workout", body, {
+      signal,
+    }),
 
   listWorkouts: (
     params: { scope: "mine" | "community"; q?: string; sort?: string; page?: number },

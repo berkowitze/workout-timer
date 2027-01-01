@@ -13,6 +13,13 @@ interface Ask {
 const askStore = createStore<Ask | null>(null);
 
 export const useUser = () => useStore(userStore);
+export const currentUser = () => userStore.get();
+
+// How many times a guest can still build from text. Null until the server has said.
+// Only for showing: the server does the counting.
+const guestTriesStore = createStore<number | null>(null, { key: "countdown.guest_tries" });
+export const useGuestTries = () => useStore(guestTriesStore);
+export const setGuestTries = (left: number) => guestTriesStore.set(left);
 export const useAuthAsk = () => useStore(askStore);
 
 setSignedOutHandler(() => userStore.set(null));

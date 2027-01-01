@@ -36,3 +36,15 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "").rstrip("/")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI")
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
+
+
+def _limit(name: str, default: float) -> float:
+    return max(0.0, float(os.getenv(name) or default))
+
+
+# What the AI may cost, and who may use it how often. See services/ai_budget.py.
+# Days are UTC. A budget of 0 switches the AI off.
+AI_DAILY_BUDGET = int(_limit("AI_DAILY_BUDGET_USD", 5) * 1_000_000)  # millionths of a dollar
+AI_USER_DAILY = int(_limit("AI_USER_DAILY", 100))
+AI_GUEST_TRIES = int(_limit("AI_GUEST_TRIES", 3))  # in total, not per day
+AI_GUEST_IP_DAILY = int(_limit("AI_GUEST_IP_DAILY", 15))

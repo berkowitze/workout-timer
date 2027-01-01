@@ -6,6 +6,7 @@ import pytest
 from parsing import service
 from parsing.llm import LLMError
 from parsing.schema import LLM_SCHEMA
+from services import ai_budget
 from tests.conftest import WORKOUT
 
 GOOD = {"name": "Circuit", "exercises": WORKOUT}
@@ -17,7 +18,9 @@ def models(monkeypatch: Any) -> Any:
     calls: list[tuple[str, str]] = []
 
     def setup(**replies: Any) -> list[tuple[str, str]]:
-        def complete(spec: str, system: str, content: str, schema: Any, timeout: float) -> Any:
+        def complete(
+            spec: str, system: str, content: str, schema: Any, timeout: float, report: Any
+        ) -> Any:
             calls.append((spec, content))
             reply = replies[spec]
             if isinstance(reply, tuple):
@@ -30,6 +33,7 @@ def models(monkeypatch: Any) -> Any:
         monkeypatch.setattr(service, "PARSE_MODELS", list(replies))
         monkeypatch.setattr(service, "is_configured", lambda spec: True)
         monkeypatch.setattr(service, "complete_json", complete)
+        monkeypatch.setattr(ai_budget, "PRICES", dict.fromkeys(["", *replies], (1.0, 5.0)))
         monkeypatch.setattr(service, "HEDGE_SECONDS", 0.1)
         return calls
 

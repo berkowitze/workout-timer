@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -131,8 +131,7 @@ class ParseEvent(Base):
     session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     turn_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_modification: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # Nullable for schema symmetry with WorkoutAttempt, though /parse-workout
-    # currently requires auth so user_id is always set in practice.
+    # A guest has anonymous_id instead, until they sign in and it is claimed.
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True
     )
@@ -149,6 +148,20 @@ class ParseEvent(Base):
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=datetime.utcnow, index=True
     )
+
+
+class AiUsage(Base):
+    """Running counts behind the AI limits. Only services/ai_budget.py writes here.
+
+    scope is "total", "guests", "model:<spec>", "user:<id>", "guest:<id>", or a hashed
+    address. period is a UTC date, or "all" for counts that never reset."""
+
+    __tablename__ = "ai_usage"
+
+    scope: Mapped[str] = mapped_column(String(100), primary_key=True)
+    period: Mapped[str] = mapped_column(String(10), primary_key=True)
+    requests: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class Exercise(Base):

@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from models import Exercise, UnmatchedExerciseTerm
+from services.ai_budget import allow_embedding
 
 log = logging.getLogger(__name__)
 
@@ -185,7 +186,7 @@ def _look_up(db: Session, keys: list[str]) -> dict[str, dict[str, Any] | None]:
 
     embedded = [e for e in library if e.embedding]
     if pending and embedded:
-        vectors = try_embed(pending)
+        vectors = try_embed(pending) if allow_embedding(pending) else None
         if vectors is None:
             pending = []  # unknown rather than unmatched: neither cache nor count
         else:
