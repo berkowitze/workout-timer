@@ -19,7 +19,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { useMemo, useState } from "react";
 import type { ExerciseMatch } from "../lib/api";
 import { newId } from "../lib/id";
+import { moveFor } from "../lib/moves";
 import { formatAmount, formatSeconds, parseDuration, stepName, type Leaf } from "../lib/workout";
+import { Buddy, BuddyAsleep } from "../ui/Buddy";
 import { HowToDialog, useMatches } from "../ui/HowTo";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
@@ -200,7 +202,7 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
         transition,
         paddingLeft: depth * INDENT,
       }}
-      className={`relative ${isDragging ? "z-10 opacity-90" : ""}`}
+      className={`group relative ${isDragging ? "z-10 opacity-90" : ""}`}
     >
       {Array.from({ length: depth }, (_, i) => (
         <span
@@ -224,13 +226,21 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
           <Rounds node={node} onEdit={onEdit} />
         ) : (
           <button
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left hover:bg-ink/5"
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-left hover:bg-ink/5 sm:gap-3"
             aria-expanded={open}
             onClick={() => onOpen(!open)}
           >
             <span className={`num w-16 shrink-0 text-right text-3xl ${TONE[node.type]}`}>
               {formatAmount(node)}
             </span>
+            {node.type === "rest" ? (
+              <BuddyAsleep className={`size-10 ${TONE.rest}`} />
+            ) : (
+              <Buddy
+                move={moveFor(node.name, match?.name)}
+                className={`size-10 ${TONE[node.type]}`}
+              />
+            )}
             <span className="min-w-0">
               <span
                 className={`block break-words ${node.type === "rest" ? "text-soft" : "font-semibold"}`}
