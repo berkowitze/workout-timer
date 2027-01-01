@@ -24,7 +24,12 @@ def send(to: str, subject: str, text: str) -> bool:
         response = requests.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"},
-            json={"from": config.MAIL_FROM, "to": [to], "subject": subject, "text": text},
+            json={
+                "from": config.MAIL_FROM or "Countdown <onboarding@resend.dev>",
+                "to": [to],
+                "subject": subject,
+                "text": text,
+            },
             timeout=10,
         )
     except requests.RequestException as e:

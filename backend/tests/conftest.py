@@ -20,7 +20,7 @@ for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "CEREBRAS_API
     os.environ[key] = "test"
 os.environ["GOOGLE_CLIENT_ID"] = os.environ["GOOGLE_CLIENT_SECRET"] = "test"
 os.environ["GOOGLE_REDIRECT_URI"] = ""
-os.environ["RESEND_API_KEY"] = os.environ["ALERT_EMAIL"] = ""
+os.environ["RESEND_API_KEY"] = os.environ["ALERT_EMAIL"] = os.environ["MAIL_FROM"] = ""
 
 # Real hashing is slow on purpose, which only wastes time here.
 _gensalt = bcrypt.gensalt

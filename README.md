@@ -35,9 +35,9 @@ npm run dev                     # http://localhost:5173, proxies /api
 | `FRONTEND_URL` | Local only: `http://localhost:5173` |
 | `SECRET_KEY` | Optional. Derived from another secret if missing |
 | `PARSE_MODELS` | Optional. Overrides the model order, e.g. `openai:gpt-6-luna@low` |
-| `RESEND_API_KEY` | Email, through [Resend](https://resend.com). Without it there is no password reset and no alerts |
+| `RESEND_API_KEY` | Email, through [Resend](https://resend.com). Without it there are no alerts and no password reset |
 | `ALERT_EMAIL` | Who to email when the server or someone's browser hits an error |
-| `MAIL_FROM` | Needed to email anyone but the Resend account's owner, e.g. `Countdown <hello@example.com>`. The domain has to be verified in Resend |
+| `MAIL_FROM` | Turns on password reset, e.g. `Countdown <hello@example.com>`. The domain has to be verified in Resend |
 | `SITE_URL` | Optional. Where links in emails point. Defaults to the Railway domain |
 | `AI_DAILY_BUDGET_USD` | Optional, default 5. The most the AI may cost per UTC day. 0 switches it off |
 | `AI_USER_DAILY` | Optional, default 100. Text requests per account per day |

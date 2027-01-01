@@ -17,6 +17,7 @@ NEW = "a brand new one"
 def inbox(monkeypatch: Any) -> list[tuple[str, str, str]]:
     sent: list[tuple[str, str, str]] = []
     monkeypatch.setattr(config, "RESEND_API_KEY", "test")
+    monkeypatch.setattr(config, "MAIL_FROM", "hello@timer.example")
     monkeypatch.setattr(config, "SITE_URL", "https://timer.example")
     monkeypatch.setattr(mail, "in_background", lambda work: work())
     monkeypatch.setattr(mail, "send", lambda *a: sent.append(a) or True)
@@ -123,6 +124,8 @@ def test_google_only_account_can_add_a_password(inbox: Any, client: Any) -> None
     assert login(client, NEW) == 200
 
 
-def test_says_so_when_email_is_not_set_up(client: Any) -> None:
+def test_says_so_when_email_can_only_reach_the_owner(client: Any, monkeypatch: Any) -> None:
+    monkeypatch.setattr(config, "RESEND_API_KEY", "test")  # enough for alerts, but not this
+    monkeypatch.setattr(config, "SITE_URL", "https://timer.example")
     r = forgot(client)
     assert r.status_code == 503 and r.json["code"] == "reset_unavailable"

@@ -19,7 +19,7 @@ MAX_PER_HOUR = 3  # per account, so this cannot be used to flood someone's inbox
 
 
 def is_available() -> bool:
-    return mail.is_configured() and bool(config.SITE_URL)
+    return mail.is_configured() and bool(config.MAIL_FROM and config.SITE_URL)
 
 
 def _hash(token: str) -> str:
