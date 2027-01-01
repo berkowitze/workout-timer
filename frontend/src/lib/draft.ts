@@ -14,8 +14,6 @@ export interface Draft {
   saved: string | null;
   /** Ties follow-up requests to the same AI conversation. */
   sessionId?: string;
-  /** What was typed to build it, so starting over can begin from the same words. */
-  prompt?: string;
 }
 
 const EMPTY: Draft = { name: "", nodes: [], savedId: null, saved: null };
@@ -31,8 +29,6 @@ let lastAt = 0;
 
 export const useDraft = () => useStore(draftStore);
 export const useCanUndo = () => useStore(undoStore).length > 0;
-/** The draft that undo would bring back. */
-export const usePreviousDraft = (): Draft | undefined => useStore(undoStore).at(-1);
 export const getDraft = () => draftStore.get();
 
 /** `key` groups rapid edits to one field, like typing, into a single undo. */
@@ -77,27 +73,23 @@ export function markSaved(workout: { id: string; name: string; exercises: Exerci
   }));
 }
 
-/**
- * Put a workout on the board. Pass `ownId` when saving should update that workout, and
- * `prompt` for words that starting over should bring back.
- */
-export function openInEditor(
-  name: string,
-  exercises: Exercise[],
-  ownId?: string,
-  prompt?: string
-): void {
+/** Put a workout on the board. Pass `ownId` when saving should update that workout. */
+export function openInEditor(name: string, exercises: Exercise[], ownId?: string): void {
   editDraft({
     name,
     nodes: withIds(exercises),
     savedId: ownId ?? null,
     saved: ownId ? canonical(name, exercises) : null,
     sessionId: undefined,
-    prompt,
   });
 }
 
-export const clearDraft = () => editDraft({ ...EMPTY, sessionId: undefined, prompt: undefined });
+/** A clean slate: nothing on the board, and nothing to undo back to. */
+export function clearDraft(): void {
+  lastKey = "";
+  undoStore.set([]);
+  draftStore.set(EMPTY);
+}
 
 /** The library copy is gone, so the draft is a new workout again. */
 export function forgetSaved(id: string): void {

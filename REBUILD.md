@@ -17,7 +17,7 @@ Each can be removed without affecting the others.
 | Timer controls | Previous, +15s, and the whole screen as a pause or done button, swipe left or right to change exercise. Keyboard: space, arrows, enter, M, escape. | `frontend/src/pages/Run.tsx` |
 | Resume after reload | A closed or reloaded tab comes back paused where it was. | `frontend/src/timer/session.ts` |
 | Undo | For every edit, including AI changes. | `frontend/src/lib/draft.ts` |
-| Start over | Back to the first screen with your original text, and a link back to the workout you left. | `frontend/src/pages/Create.tsx` |
+| Start over | Back to an empty first screen. Nothing is kept, so save first if you want the workout. | `frontend/src/pages/Create.tsx` |
 | Starter timers | Tabata, 40/20, EMOM, 5 × 5. These need no account. | `frontend/src/lib/templates.ts` |
 | Max and decimal amounts | "Pushups to failure", "1.5 miles". | `backend/parsing/schema.py` |
 | Length estimate | "About 20 min", with rough paces for reps and distances. | `frontend/src/lib/workout.ts` |

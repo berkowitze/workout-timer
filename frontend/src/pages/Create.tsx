@@ -24,7 +24,6 @@ import {
   undo,
   useCanUndo,
   useDraft,
-  usePreviousDraft,
 } from "../lib/draft";
 import { guestId } from "../lib/id";
 import { lastMove, moveFor } from "../lib/moves";
@@ -82,7 +81,6 @@ function useParser() {
         name: result.name || draft.name || "Workout",
         nodes: withIds(result.exercises),
         sessionId: result.session_id,
-        ...(editing ? {} : { prompt: text }),
       });
       return true;
     } catch (e) {
@@ -103,7 +101,12 @@ function useParser() {
     setPending(null);
     return parse(text);
   };
-  return { parse, busy, error, cancel: () => abort.current?.abort() };
+  const cancel = () => abort.current?.abort();
+  const reset = () => {
+    cancel();
+    setError("");
+  };
+  return { parse, busy, error, cancel, reset };
 }
 
 /**
@@ -221,8 +224,8 @@ export default function Create() {
           onSubmit={() => void submit()}
           onSave={(share) => void save(share)}
           onStartOver={() => {
-            parser.cancel();
-            setText(draft.prompt ?? "");
+            parser.reset();
+            setText("");
             clearDraft();
             window.scrollTo({ top: 0 });
           }}
@@ -262,27 +265,17 @@ function Back({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 function Blank({ text, setText, parser, onSubmit }: AskProps) {
-  const previous = usePreviousDraft();
   const box = useRef<HTMLTextAreaElement>(null);
 
   // Whatever is in the box describes some other workout, so it must not follow this one
-  // into the change box. Starting over brings it back.
+  // into the change box.
   const openTimer = (name: string, exercises: Exercise[]) => {
-    openInEditor(name, exercises, undefined, text);
+    openInEditor(name, exercises);
     setText("");
   };
 
   return (
     <Page>
-      {previous && previous.nodes.length > 0 && !parser.busy && (
-        <Back
-          label={`Back to ${previous.name || "your workout"}`}
-          onClick={() => {
-            setText("");
-            undo();
-          }}
-        />
-      )}
       <h1 className="display text-6xl sm:text-7xl">What's the workout?</h1>
       <p className="mt-3 text-lg text-pretty text-soft">
         Paste it, type it, or just say what you want. You'll get a timer you can run.
