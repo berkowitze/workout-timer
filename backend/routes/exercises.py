@@ -1,31 +1,26 @@
-import os
-from typing import Any
+from flask import Blueprint, Response, jsonify
 
-from flask import Blueprint, Response, jsonify, request
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
+from db import get_db
+from errors import ApiError, json_body
+from ratelimit import limiter
 from services.exercise_matching import match_many
 
 exercises_bp = Blueprint("exercises", __name__)
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://localhost:5432/workout_timer")
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+MAX_NAMES = 60
+MAX_NAME_LENGTH = 200
 
 
-@exercises_bp.route("/exercises/match", methods=["POST"])
-def match() -> tuple[Response, int] | Response:
-    data: dict[str, Any] = request.get_json() or {}
-    names = data.get("names")
+@exercises_bp.post("/exercises/match")
+@limiter.limit("30/minute")
+def match() -> Response:
+    names = json_body().get("names")
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
-        return jsonify({"error": "names must be a list of strings"}), 400
-
-    db = SessionLocal()
-    try:
-        return jsonify(match_many(db, names))
-    finally:
-        db.close()
+        raise ApiError(400, "names must be a list of strings", "bad_request")
+    if len(names) > MAX_NAMES or any(len(n) > MAX_NAME_LENGTH for n in names):
+        raise ApiError(
+            400,
+            f"Send at most {MAX_NAMES} names of at most {MAX_NAME_LENGTH} characters.",
+            "too_large",
+        )
+    return jsonify(match_many(get_db(), names))

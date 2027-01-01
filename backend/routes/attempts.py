@@ -1,130 +1,152 @@
-import os
-import uuid as uuid_module
+"""Workout runs: recorded for everyone, readable by the person who did them."""
+
+import uuid
 from datetime import datetime
 from typing import Any
 
 from flask import Blueprint, Response, jsonify, request
-from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from flask.typing import ResponseReturnValue
 
+from db import get_db
+from errors import ApiError, json_body
 from models import Workout, WorkoutAttempt
-from routes.auth import get_current_user_id
+from ratelimit import limiter
+from routes.workouts import clean_exercises, parse_id
+from services.sessions import current_user, require_user
 
 attempts_bp = Blueprint("attempts", __name__)
 
-# Public write endpoints with no auth wall, so they're the most exposed
-# surface here. In-memory storage is fine for the current single-container
-# Railway deploy; if this ever scales to multiple instances, point
-# storage_uri at Redis instead — in-memory counters aren't shared across
-# processes. This only guards against a single-actor flood, not someone
-# gaming one workout's popularity from many different IPs.
-limiter = Limiter(key_func=get_remote_address)
-
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://localhost:5432/workout_timer")
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+MAX_SECONDS = 7 * 86_400
 
 
-@attempts_bp.route("/workouts/<workout_id>/attempts", methods=["POST"])
-@limiter.limit("20/minute")
-def start_attempt(workout_id: str) -> tuple[Response, int]:
-    try:
-        workout_uuid = uuid_module.UUID(workout_id)
-    except ValueError:
-        return jsonify({"error": "Invalid workout ID"}), 400
-    return _create_attempt(workout_uuid)
+def _int(data: dict[str, Any], key: str, maximum: int, required: bool = False) -> int | None:
+    value = data.get(key)
+    if value is None and not required:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= maximum:
+        raise ApiError(400, f"{key} must be a number from 0 to {maximum}.", "bad_request")
+    return value
 
 
-@attempts_bp.route("/attempts", methods=["POST"])
-@limiter.limit("20/minute")
-def start_ad_hoc_attempt() -> tuple[Response, int]:
-    """Same as start_attempt, but for a run started straight from the editor
-    with nothing saved yet. Auto-creates a private (unshared) Workout row to
-    attach the attempt to, so WorkoutAttempt.workout_id can stay a strict,
-    non-nullable FK - "Save as Shared" later promotes this same row rather
-    than creating a second one (see PATCH /workouts/<id>)."""
-    return _create_attempt(None)
+@attempts_bp.post("/attempts")
+@limiter.limit("30/minute")
+def start_attempt() -> ResponseReturnValue:
+    """Body: workout_id of a saved workout, or exercises (and name) for a one-off run."""
+    db = get_db()
+    data = json_body()
+    user = current_user()
+    anonymous_id = data.get("anonymous_id")
+    if user is None and (not isinstance(anonymous_id, str) or not 1 <= len(anonymous_id) <= 255):
+        raise ApiError(400, "anonymous_id is required when signed out.", "bad_request")
 
-
-def _create_attempt(workout_uuid: uuid_module.UUID | None) -> tuple[Response, int]:
-    db = SessionLocal()
-    try:
-        data: dict[str, Any] = request.get_json() or {}
-        total_exercises = data.get("total_exercises")
-        numeric_exercise_count = data.get("numeric_exercise_count")
-        if total_exercises is None or numeric_exercise_count is None:
-            return (
-                jsonify({"error": "total_exercises and numeric_exercise_count are required"}),
-                400,
-            )
-
-        user_id = get_current_user_id()
-        anonymous_id = data.get("anonymous_id")
-        if not user_id and not anonymous_id:
-            return jsonify({"error": "anonymous_id is required when not authenticated"}), 400
-
-        if workout_uuid is None:
-            exercises = data.get("exercises")
-            if not exercises:
-                return jsonify({"error": "exercises is required to start an ad-hoc attempt"}), 400
-            workout = Workout(name="", exercises=exercises, is_shared=False)
-            db.add(workout)
-            db.flush()
-            workout_uuid = workout.id
-
-        attempt = WorkoutAttempt(
-            workout_id=workout_uuid,
-            user_id=uuid_module.UUID(user_id) if user_id else None,
-            anonymous_id=anonymous_id if not user_id else None,
-            total_exercises=total_exercises,
-            numeric_exercise_count=numeric_exercise_count,
-            expected_duration_seconds=data.get("expected_duration_seconds"),
+    workout: Workout | None = None
+    if data.get("workout_id"):
+        workout = db.get(Workout, parse_id(str(data["workout_id"])))
+        mine = workout is not None and user is not None and workout.user_id == user.id
+        if workout is None or workout.deleted_at or not (workout.is_shared or mine):
+            workout = None  # deleted or unshared since it was opened: still worth recording
+    if workout is None:
+        name = data.get("name")
+        workout = Workout(
+            name=name.strip()[:255] if isinstance(name, str) else "",
+            exercises=clean_exercises(data.get("exercises")),
+            user_id=user.id if user else None,
         )
-        db.add(attempt)
-        db.commit()
-        db.refresh(attempt)
+        db.add(workout)
+        db.flush()
 
-        return jsonify({"id": str(attempt.id), "workout_id": str(attempt.workout_id)}), 201
-    except Exception as e:
-        db.rollback()
-        return jsonify({"error": str(e)}), 500
-    finally:
-        db.close()
+    attempt = WorkoutAttempt(
+        workout_id=workout.id,
+        user_id=user.id if user else None,
+        anonymous_id=None if user else anonymous_id,
+        total_exercises=_int(data, "total_exercises", 10_000, required=True),
+        numeric_exercise_count=_int(data, "numeric_exercise_count", 10_000, required=True),
+        expected_duration_seconds=_int(data, "expected_duration_seconds", MAX_SECONDS),
+    )
+    db.add(attempt)
+    db.commit()
+    return jsonify({"id": str(attempt.id), "workout_id": str(workout.id)}), 201
 
 
-@attempts_bp.route("/attempts/<attempt_id>", methods=["PATCH"])
+@attempts_bp.patch("/attempts/<attempt_id>")
 @limiter.limit("120/minute")
-def update_attempt(attempt_id: str) -> tuple[Response, int] | Response:
-    db = SessionLocal()
-    try:
+def update_attempt(attempt_id: str) -> Response:
+    # Guests need this too, so the unguessable id is the credential. It is only ever
+    # returned to whoever started the run.
+    attempt = get_db().get(WorkoutAttempt, parse_id(attempt_id))
+    if attempt is None:
+        raise ApiError(404, "That run doesn't exist.", "not_found")
+    data = json_body()
+    done = _int(data, "exercises_completed", 10_000)
+    seconds = _int(data, "duration_seconds", MAX_SECONDS)
+    if done is not None:
+        attempt.exercises_completed = min(done, attempt.total_exercises)
+    if seconds is not None:
+        attempt.duration_seconds = seconds
+    if "status" in data:
+        if data["status"] not in ("started", "completed"):
+            raise ApiError(400, "status must be started or completed.", "bad_request")
+        attempt.status = data["status"]
+        if attempt.status == "completed" and attempt.completed_at is None:
+            attempt.completed_at = datetime.utcnow()
+    get_db().commit()
+    return jsonify({"id": str(attempt.id), "status": attempt.status})
+
+
+@attempts_bp.get("/history")
+def history() -> Response:
+    """Your runs, newest first. ?before=<ISO time> pages back."""
+    user = require_user()
+    query = (
+        get_db()
+        .query(WorkoutAttempt, Workout)
+        .join(Workout, Workout.id == WorkoutAttempt.workout_id)
+        .filter(WorkoutAttempt.user_id == user.id)
+    )
+    if before := request.args.get("before"):
         try:
-            attempt_uuid = uuid_module.UUID(attempt_id)
+            query = query.filter(
+                WorkoutAttempt.started_at < datetime.fromisoformat(before).replace(tzinfo=None)
+            )
         except ValueError:
-            return jsonify({"error": "Invalid attempt ID"}), 400
+            raise ApiError(400, "before must be an ISO time.", "bad_request") from None
+    rows = query.order_by(WorkoutAttempt.started_at.desc()).limit(201).all()
+    return jsonify(
+        {
+            "runs": [
+                {
+                    "id": str(a.id),
+                    "workout_id": str(w.id),
+                    "name": w.name,
+                    "exercises": w.exercises,
+                    "status": a.status,
+                    "total_exercises": a.total_exercises,
+                    "exercises_completed": a.exercises_completed,
+                    "duration_seconds": a.duration_seconds,
+                    "started_at": a.started_at.isoformat() + "Z",
+                }
+                for a, w in rows[:200]
+            ],
+            "has_more": len(rows) > 200,
+        }
+    )
 
-        attempt = db.query(WorkoutAttempt).filter(WorkoutAttempt.id == attempt_uuid).first()
-        if not attempt:
-            return jsonify({"error": "Attempt not found"}), 404
 
-        data: dict[str, Any] = request.get_json() or {}
-        if "exercises_completed" in data:
-            attempt.exercises_completed = data["exercises_completed"]
-        if "duration_seconds" in data:
-            attempt.duration_seconds = data["duration_seconds"]
-        if "status" in data:
-            attempt.status = data["status"]
-            if data["status"] == "completed":
-                attempt.completed_at = datetime.utcnow()
-
-        db.commit()
-        return jsonify(attempt.to_dict())
-    except Exception as e:
-        db.rollback()
-        return jsonify({"error": str(e)}), 500
-    finally:
-        db.close()
+@attempts_bp.post("/history/claim")
+@limiter.limit("10/minute")
+def claim_guest_runs() -> Response:
+    """After signing in, move runs this browser made as a guest into the account."""
+    user = require_user()
+    anonymous_id = json_body().get("anonymous_id")
+    try:
+        uuid.UUID(str(anonymous_id))
+    except ValueError:
+        raise ApiError(400, "anonymous_id is required.", "bad_request") from None
+    db = get_db()
+    claimed = (
+        db.query(WorkoutAttempt)
+        .filter(WorkoutAttempt.anonymous_id == str(anonymous_id), WorkoutAttempt.user_id.is_(None))
+        .update({"user_id": user.id, "anonymous_id": None}, synchronize_session=False)
+    )
+    db.commit()
+    return jsonify({"claimed": claimed})

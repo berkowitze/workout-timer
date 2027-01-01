@@ -1,120 +1,142 @@
-import os
-import uuid as uuid_module
+import uuid
 from typing import Any
 
 from flask import Blueprint, Response, jsonify, request
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from flask.typing import ResponseReturnValue
+from sqlalchemy import func
 
-from models import Workout
-from routes.auth import require_auth
+from db import get_db
+from errors import ApiError, json_body
+from models import User, Workout, WorkoutAttempt
+from parsing.schema import validate_exercises
+from ratelimit import limiter
+from services.sessions import current_user, require_user
 
 workouts_bp = Blueprint("workouts", __name__)
 
-# Database setup
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://localhost:5432/workout_timer")
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+PAGE_SIZE = 24
 
 
-@workouts_bp.route("/workouts", methods=["GET"])
+def parse_id(raw: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(raw)
+    except ValueError:
+        raise ApiError(404, "That doesn't exist.", "not_found") from None
+
+
+def clean_name(raw: Any) -> str:
+    if not isinstance(raw, str) or not raw.strip():
+        raise ApiError(400, "Give the workout a name.", "name_required")
+    return raw.strip()[:255]
+
+
+def clean_exercises(raw: Any) -> list[dict[str, Any]]:
+    try:
+        return validate_exercises(raw)
+    except ValueError as e:
+        raise ApiError(400, "That workout has a step that isn't valid.", "bad_workout") from e
+
+
+def _json(workout: Workout, user: User | None, runs: int | None = None) -> dict[str, Any]:
+    data = workout.to_dict()
+    data["is_mine"] = bool(user and workout.user_id == user.id)
+    if runs is not None:
+        data["runs"] = runs
+    return data
+
+
+def _owned(workout_id: str) -> Workout:
+    user = require_user()
+    workout = get_db().get(Workout, parse_id(workout_id))
+    if workout is None or workout.deleted_at or workout.user_id != user.id:
+        raise ApiError(404, "That workout isn't in your library.", "not_found")
+    return workout
+
+
+@workouts_bp.get("/workouts")
 def list_workouts() -> Response:
-    db = SessionLocal()
-    try:
-        workouts = (
-            db.query(Workout)
-            .filter(Workout.is_shared.is_(True))
-            .order_by(Workout.created_at.desc())
-            .all()
-        )
-        return jsonify([w.to_dict() for w in workouts])
-    finally:
-        db.close()
+    """?scope=mine | community, plus q, sort=popular|recent and page."""
+    db = get_db()
+    scope = request.args.get("scope", "community")
+    page = max(1, request.args.get("page", 1, type=int))
+    runs = (
+        db.query(func.count(WorkoutAttempt.id))
+        .filter(WorkoutAttempt.workout_id == Workout.id)
+        .correlate(Workout)
+        .scalar_subquery()
+    )
+    query = db.query(Workout, runs).filter(Workout.deleted_at.is_(None))
+    if scope == "mine":
+        query = query.filter(Workout.user_id == require_user().id, Workout.is_saved.is_(True))
+    else:
+        query = query.filter(Workout.is_shared.is_(True))
+    if q := request.args.get("q", "").strip():
+        query = query.filter(Workout.name.icontains(q, autoescape=True))
+    if request.args.get("sort") == "popular":
+        query = query.order_by(runs.desc())
+    rows = (
+        query.order_by(Workout.updated_at.desc(), Workout.id)
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE + 1)
+        .all()
+    )
+    user = current_user()
+    return jsonify(
+        {
+            "workouts": [_json(w, user, n) for w, n in rows[:PAGE_SIZE]],
+            "has_more": len(rows) > PAGE_SIZE,
+        }
+    )
 
 
-@workouts_bp.route("/workouts", methods=["POST"])
-@require_auth
-def create_workout() -> tuple[Response, int]:
-    db = SessionLocal()
-    try:
-        data: dict[str, Any] = request.get_json() or {}
-
-        if not data.get("name"):
-            return jsonify({"error": "Name is required"}), 400
-        if not data.get("exercises"):
-            return jsonify({"error": "Exercises are required"}), 400
-
-        workout = Workout(
-            name=data["name"],
-            exercises=data["exercises"],
-            is_shared=True,
-        )
-        db.add(workout)
-        db.commit()
-        db.refresh(workout)
-
-        return jsonify(workout.to_dict()), 201
-    except Exception as e:
-        db.rollback()
-        return jsonify({"error": str(e)}), 500
-    finally:
-        db.close()
+@workouts_bp.post("/workouts")
+@limiter.limit("30/minute")
+def create_workout() -> ResponseReturnValue:
+    user = require_user()
+    data = json_body()
+    workout = Workout(
+        name=clean_name(data.get("name")),
+        exercises=clean_exercises(data.get("exercises")),
+        user_id=user.id,
+        is_saved=True,
+        is_shared=data.get("is_shared") is True,
+    )
+    db = get_db()
+    db.add(workout)
+    db.commit()
+    return jsonify(_json(workout, user)), 201
 
 
-@workouts_bp.route("/workouts/<workout_id>", methods=["PATCH"])
-@require_auth
-def promote_workout(workout_id: str) -> tuple[Response, int] | Response:
-    """Promotes the private Workout row auto-created behind a run (see
-    /attempts) into a named, publicly shareable one - "Save as Shared" on an
-    already-running workout, rather than creating a second row for it."""
-    db = SessionLocal()
-    try:
-        try:
-            workout_uuid = uuid_module.UUID(workout_id)
-        except ValueError:
-            return jsonify({"error": "Invalid workout ID"}), 400
-
-        data: dict[str, Any] = request.get_json() or {}
-        if not data.get("name"):
-            return jsonify({"error": "Name is required"}), 400
-
-        workout = db.query(Workout).filter(Workout.id == workout_uuid).first()
-        if not workout:
-            return jsonify({"error": "Workout not found"}), 404
-
-        workout.name = data["name"]
-        if data.get("exercises"):
-            workout.exercises = data["exercises"]
-        workout.is_shared = True
-
-        db.commit()
-        db.refresh(workout)
-
-        return jsonify(workout.to_dict())
-    except Exception as e:
-        db.rollback()
-        return jsonify({"error": str(e)}), 500
-    finally:
-        db.close()
+@workouts_bp.get("/workouts/<workout_id>")
+def get_workout(workout_id: str) -> Response:
+    user = current_user()
+    workout = get_db().get(Workout, parse_id(workout_id))
+    mine = bool(workout and user and workout.user_id == user.id)
+    if workout is None or workout.deleted_at or not (workout.is_shared or mine):
+        raise ApiError(404, "This workout was deleted or is private.", "not_found")
+    return jsonify(_json(workout, user))
 
 
-@workouts_bp.route("/workouts/<workout_id>", methods=["GET"])
-def get_workout(workout_id: str) -> tuple[Response, int] | Response:
-    db = SessionLocal()
-    try:
-        try:
-            workout_uuid = uuid_module.UUID(workout_id)
-        except ValueError:
-            return jsonify({"error": "Invalid workout ID"}), 400
+@workouts_bp.patch("/workouts/<workout_id>")
+@limiter.limit("60/minute")
+def update_workout(workout_id: str) -> Response:
+    workout = _owned(workout_id)
+    data = json_body()
+    if "name" in data:
+        workout.name = clean_name(data["name"])
+    if "exercises" in data:
+        workout.exercises = clean_exercises(data["exercises"])
+    if "is_shared" in data:
+        workout.is_shared = data["is_shared"] is True
+    workout.is_saved = True
+    get_db().commit()
+    return jsonify(_json(workout, current_user()))
 
-        workout = db.query(Workout).filter(Workout.id == workout_uuid).first()
 
-        if not workout:
-            return jsonify({"error": "Workout not found"}), 404
-
-        return jsonify(workout.to_dict())
-    finally:
-        db.close()
+@workouts_bp.delete("/workouts/<workout_id>")
+def delete_workout(workout_id: str) -> ResponseReturnValue:
+    workout = _owned(workout_id)
+    workout.deleted_at = func.now()
+    workout.is_shared = False
+    get_db().commit()
+    return "", 204

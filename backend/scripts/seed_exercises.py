@@ -3,23 +3,10 @@ already exists (case-insensitive) rather than overwriting admin edits.
 
 Usage: venv/bin/python -m scripts.seed_exercises
 """
-import os
 
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-load_dotenv()
-
-from models import Exercise  # noqa: E402
-from services.exercise_matching import embed_text, embedding_input  # noqa: E402
-
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://localhost:5432/workout_timer")
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-engine = create_engine(DATABASE_URL)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+from db import SessionLocal
+from models import Exercise
+from services.exercise_matching import embedding_input, try_embed
 
 # Starter batch: PRESET_EXERCISES (frontend/src/types/workout.ts) plus a
 # handful of obvious additions. Only sit-ups ships with a real video link;
@@ -138,32 +125,17 @@ SEED_EXERCISES: list[dict] = [
 
 
 def main() -> None:
-    db = SessionLocal()
-    created = 0
-    skipped = 0
-    try:
-        existing_names = {name.lower() for (name,) in db.query(Exercise.name).all()}
-        for entry in SEED_EXERCISES:
-            if entry["name"].lower() in existing_names:
-                skipped += 1
-                print(f"skip (exists): {entry['name']}")
-                continue
-
-            exercise = Exercise(
-                name=entry["name"],
-                aliases=entry.get("aliases", []),
-                description=entry.get("description"),
-                video_url=entry.get("video_url"),
-                needs_equipment=entry.get("needs_equipment", False),
-                embedding=embed_text(embedding_input(entry["name"], entry.get("aliases", []))),
-            )
-            db.add(exercise)
-            db.commit()
-            created += 1
+    with SessionLocal() as db:
+        existing = {name.lower() for (name,) in db.query(Exercise.name).all()}
+        new = [e for e in SEED_EXERCISES if e["name"].lower() not in existing]
+        vectors = try_embed([embedding_input(e["name"], e["aliases"]) for e in new]) if new else []
+        if vectors is None:
+            print("Embedding failed; seeding without embeddings. Re-save in admin to add them.")
+        for entry, vector in zip(new, vectors or [None] * len(new), strict=True):
+            db.add(Exercise(**entry, embedding=vector))
             print(f"created: {entry['name']}")
-        print(f"\nDone. {created} created, {skipped} skipped.")
-    finally:
-        db.close()
+        db.commit()
+        print(f"\nDone. {len(new)} created, {len(SEED_EXERCISES) - len(new)} skipped.")
 
 
 if __name__ == "__main__":

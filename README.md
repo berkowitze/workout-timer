@@ -1,91 +1,56 @@
 # Countdown
 
-A web app for circuit/interval/timed workouts with AI-powered workout parsing.
+Describe a workout in plain words and get a timer that runs it.
 
-## Local Development Setup
+Flask and Postgres behind a React app, served from one origin.
 
-### Prerequisites
+## Run it locally
 
-- Python 3.10+
-- Node.js 20+
-- PostgreSQL
-
-### Backend Setup
+You need Python 3.10+, Node 22+ and Postgres.
 
 ```bash
+createdb workout_timer
 cd backend
-
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-# Windows:
-.\venv\Scripts\activate
-# macOS/Linux:
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
+python3 -m venv venv
+venv/bin/pip install -r requirements-dev.txt
+venv/bin/alembic upgrade head
+venv/bin/python app.py          # http://localhost:5001
 ```
-
-Create `backend/.env` file:
-
-```
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/workout_timer
-OPENAI_API_KEY=sk-your-api-key-here
-```
-
-Create the database:
-
-```bash
-# Connect to PostgreSQL and create database
-psql -U postgres -c "CREATE DATABASE workout_timer;"
-```
-
-Run the backend:
-
-```bash
-cd backend
-.\venv\Scripts\activate  # or source venv/bin/activate on macOS/Linux
-python app.py
-```
-
-The backend runs on http://localhost:5000
-
-### Frontend Setup
 
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev                     # http://localhost:5173, proxies /api
 ```
 
-The frontend runs on http://localhost:5173 and proxies `/api` requests to the backend.
+`backend/.env`:
 
-### Running Both
+| Variable | Needed for |
+|---|---|
+| `DATABASE_URL` | Defaults to `postgresql://localhost:5432/workout_timer` |
+| `ANTHROPIC_API_KEY` | Parsing (first choice) |
+| `OPENAI_API_KEY` | Parsing (backup) and exercise matching |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in |
+| `GOOGLE_REDIRECT_URI` | Only if the callback differs from `<site>/api/auth/google/callback` |
+| `FRONTEND_URL` | Local only: `http://localhost:5173` |
+| `SECRET_KEY` | Optional. Derived from another secret if missing |
+| `PARSE_MODELS` | Optional. Overrides the model order, e.g. `openai:gpt-6-luna@low` |
 
-Open two terminals:
-
-**Terminal 1 (Backend):**
+## Check it
 
 ```bash
-cd backend
-.\venv\Scripts\activate
-python app.py
+cd backend && venv/bin/python -m pytest tests     # creates its own database
+cd frontend && npm test && npm run lint && npm run build
+cd backend && venv/bin/python -m evals.run -v     # parsing accuracy, calls the real model
 ```
 
-**Terminal 2 (Frontend):**
+## Where things are
 
-```bash
-cd frontend
-npm run dev
-```
+- `backend/parsing/`: text to workout. `evals/` measures it.
+- `backend/services/sessions.py`: sign-in state.
+- `frontend/src/timer/engine.ts`: the clock, as pure functions. `session.ts` connects it to sound, speech and saving.
+- `frontend/src/lib/workout.ts`: the workout format and everything worked out from it.
 
-Visit http://localhost:5173 to use the app.
+## Deploy
 
-## Deployment (Railway)
-
-1. Create two services: web app and PostgreSQL database
-2. Set environment variables: `DATABASE_URL` (auto-set by Railway), `OPENAI_API_KEY`
-3. Backend start command: `gunicorn app:app`
-4. Frontend: Build and serve static files or deploy separately
+Railway builds the `Dockerfile`, which runs migrations and then starts the server. Set the variables above, except `FRONTEND_URL`.

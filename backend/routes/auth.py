@@ -1,187 +1,150 @@
-import os
-from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
-from functools import wraps
+import logging
+import re
 from typing import Any
 
 import bcrypt
-import jwt
+from authlib.integrations.base_client import OAuthError
 from authlib.integrations.flask_client import OAuth
-from flask import Blueprint, Response, jsonify, redirect, request
-from jwt.api_jwt import PyJWT
+from flask import Blueprint, Response, jsonify, redirect, request, session, url_for
+from flask.typing import ResponseReturnValue
+from sqlalchemy.exc import IntegrityError
 
+from config import FRONTEND_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI
+from db import get_db
+from errors import ApiError, json_body
+from models import User
+from ratelimit import limiter
+from services.sessions import current_user, end_all_sessions, sign_in, sign_out
+
+log = logging.getLogger(__name__)
 auth_bp = Blueprint("auth", __name__)
+
 oauth = OAuth()
+oauth.register(
+    name="google",
+    client_id=GOOGLE_CLIENT_ID,
+    client_secret=GOOGLE_CLIENT_SECRET,
+    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid email profile"},
+)
 
-JWT_SECRET = os.getenv("JWT_SECRET_KEY", "dev-secret-change-in-production")
-JWT_ALGORITHM = "HS256"
-JWT_EXPIRY_DAYS = 7
-
-
-def _make_jwt(user_id: str) -> str:
-    payload = {
-        "sub": user_id,
-        "iat": datetime.now(timezone.utc),
-        "exp": datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRY_DAYS),
-    }
-    return PyJWT().encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
-
-
-def _decode_jwt(token: str) -> dict[str, Any] | None:
-    try:
-        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])  # type: ignore[no-any-return]
-    except jwt.PyJWTError:
-        return None
+MIN_PASSWORD = 8
+MAX_PASSWORD_BYTES = 72  # bcrypt ignores anything past this
+# Compared against when an email is unknown, so timing does not reveal who has an account.
+_DUMMY_HASH = bcrypt.hashpw(b"unused", bcrypt.gensalt())
 
 
-def _get_db() -> Any:
-    from app import SessionLocal
-
-    return SessionLocal()
+def _user_json(user: User) -> dict[str, Any]:
+    return {"id": str(user.id), "email": user.email, "is_admin": bool(user.is_admin)}
 
 
-def get_current_user_id() -> str | None:
-    """Best-effort caller identity for optionally-authenticated routes.
-
-    Unlike require_auth, this never rejects — missing or invalid tokens just
-    resolve to None so the caller can fall back to anonymous tracking.
-    """
-    auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
-        token = auth_header[7:]
-        payload = _decode_jwt(token)
-        if payload:
-            return payload.get("sub")  # type: ignore[no-any-return]
-    return None
+def _credentials() -> tuple[str, str]:
+    data = json_body()
+    email, password = data.get("email"), data.get("password")
+    if not isinstance(email, str) or not isinstance(password, str) or not email or not password:
+        raise ApiError(400, "Enter your email and password.", "missing_fields")
+    return email.strip().lower(), password
 
 
-def require_auth(f: Callable[..., Any]) -> Callable[..., Any]:
-    @wraps(f)
-    def decorated(*args: Any, **kwargs: Any) -> Any:
-        auth_header = request.headers.get("Authorization", "")
-        if auth_header.startswith("Bearer "):
-            token = auth_header[7:]
-            payload = _decode_jwt(token)
-            if payload:
-                return f(*args, **kwargs)
-        return jsonify({"error": "Unauthorized"}), 401
-
-    return decorated
+@auth_bp.get("/auth/me")
+def me() -> Response:
+    """Always 200. "Nobody is signed in" is an answer, not an error."""
+    user = current_user()
+    response = jsonify({"user": _user_json(user) if user else None})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
-def require_admin(f: Callable[..., Any]) -> Callable[..., Any]:
-    """Wraps require_auth with an additional User.is_admin check on the JWT subject.
+@auth_bp.post("/auth/register")
+@limiter.limit("10/minute")
+def register() -> ResponseReturnValue:
+    email, password = _credentials()
+    if len(email) > 255 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ApiError(400, "That doesn't look like an email address.", "bad_email")
+    if len(password) < MIN_PASSWORD:
+        raise ApiError(400, f"Use at least {MIN_PASSWORD} characters.", "weak_password")
+    if len(password.encode()) > MAX_PASSWORD_BYTES:
+        raise ApiError(400, "That password is too long.", "weak_password")
 
-    This is the actual security boundary for /api/admin/* routes - the
-    frontend route gate is UX-only.
-    """
-
-    @wraps(f)
-    @require_auth
-    def decorated(*args: Any, **kwargs: Any) -> Any:
-        from models import User
-
-        db = _get_db()
-        try:
-            user = db.query(User).filter(User.id == get_current_user_id()).first()
-            if not user or not user.is_admin:
-                return jsonify({"error": "Forbidden"}), 403
-            return f(*args, **kwargs)
-        finally:
-            db.close()
-
-    return decorated
-
-
-@auth_bp.route("/auth/register", methods=["POST"])
-def register() -> tuple[Response, int] | Response:
-    data = request.get_json() or {}
-    email = data.get("email", "").strip().lower()
-    password = data.get("password", "")
-
-    if not email or not password:
-        return jsonify({"error": "Email and password are required"}), 400
-
-    db = _get_db()
-    try:
-        from models import User
-
-        existing = db.query(User).filter(User.email == email).first()
-        if existing:
-            return jsonify({"error": "Email already registered"}), 409
-
-        password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-        user = User(email=email, password_hash=password_hash)
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-
-        token = _make_jwt(str(user.id))
-        return jsonify({"token": token})
-    finally:
-        db.close()
-
-
-@auth_bp.route("/auth/login", methods=["POST"])
-def login() -> tuple[Response, int] | Response:
-    data = request.get_json() or {}
-    email = data.get("email", "").strip().lower()
-    password = data.get("password", "")
-
-    db = _get_db()
-    try:
-        from models import User
-
-        user = db.query(User).filter(User.email == email).first()
-        if not user or not user.password_hash:
-            return jsonify({"error": "Invalid credentials"}), 401
-
-        if not bcrypt.checkpw(password.encode(), user.password_hash.encode()):
-            return jsonify({"error": "Invalid credentials"}), 401
-
-        token = _make_jwt(str(user.id))
-        return jsonify({"token": token})
-    finally:
-        db.close()
-
-
-@auth_bp.route("/auth/google/login", methods=["GET"])
-def google_login() -> Response:
-    redirect_uri = os.getenv(
-        "GOOGLE_REDIRECT_URI", "http://localhost:5001/api/auth/google/callback"
+    db = get_db()
+    user = User(
+        email=email, password_hash=bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
     )
-    return oauth.google.authorize_redirect(redirect_uri)  # type: ignore[no-any-return]
-
-
-@auth_bp.route("/auth/google/callback", methods=["GET"])
-def google_callback() -> Response:
-    token = oauth.google.authorize_access_token()
-    userinfo = token.get("userinfo") or oauth.google.userinfo()
-
-    google_id = userinfo["sub"]
-    email = userinfo.get("email", "").lower()
-
-    db = _get_db()
+    db.add(user)
     try:
-        from models import User
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise ApiError(409, "You already have an account. Sign in instead.", "email_taken") from e
+    sign_in(user)
+    return jsonify({"user": _user_json(user)}), 201
 
-        user = db.query(User).filter(User.google_id == google_id).first()
 
-        if not user and email:
-            # Link to existing email/password account if email matches
-            user = db.query(User).filter(User.email == email).first()
-            if user:
-                user.google_id = google_id
-                db.commit()
+@auth_bp.post("/auth/login")
+@limiter.limit("10/minute")
+def login() -> Response:
+    email, password = _credentials()
+    user = get_db().query(User).filter(User.email == email).first()
+    stored = user.password_hash.encode() if user and user.password_hash else _DUMMY_HASH
+    ok = bcrypt.checkpw(password.encode()[:MAX_PASSWORD_BYTES], stored)
+    if not ok or not user or not user.password_hash:
+        raise ApiError(
+            401,
+            "That email and password don't match. If you signed up with Google, use that button.",
+            "bad_credentials",
+        )
+    sign_in(user)
+    return jsonify({"user": _user_json(user)})
 
-        if not user:
+
+@auth_bp.post("/auth/logout")
+def logout() -> ResponseReturnValue:
+    sign_out()
+    return "", 204
+
+
+def _safe_path(path: str | None) -> str:
+    """Only ever return to a path on this site."""
+    if path and re.fullmatch(r"/(?![/\\])[^\\\s]*", path):
+        return path
+    return "/"
+
+
+@auth_bp.get("/auth/google/login")
+def google_login() -> Any:
+    session["next"] = _safe_path(request.args.get("next"))
+    callback = GOOGLE_REDIRECT_URI or url_for("auth.google_callback", _external=True)
+    return oauth.google.authorize_redirect(callback)
+
+
+@auth_bp.get("/auth/google/callback")
+def google_callback() -> Any:
+    target = FRONTEND_URL + _safe_path(session.pop("next", None))
+    failed = f"{FRONTEND_URL}/login?error=google"
+    try:
+        token = oauth.google.authorize_access_token()
+    except OAuthError as e:  # cancelled, or the state cookie expired
+        log.warning("google sign-in failed: %s", e)
+        return redirect(failed)
+
+    info = token.get("userinfo") or oauth.google.userinfo()
+    google_id, email = info["sub"], (info.get("email") or "").strip().lower()
+    db = get_db()
+    user = db.query(User).filter(User.google_id == google_id).first()
+    if user is None:
+        if not email or not info.get("email_verified"):
+            return redirect(failed)
+        user = db.query(User).filter(User.email == email).first()
+        if user is None:
             user = User(email=email, google_id=google_id)
             db.add(user)
-            db.commit()
-            db.refresh(user)
-
-        jwt_token = _make_jwt(str(user.id))
-        frontend_url = os.getenv("FRONTEND_URL", "")
-        return redirect(f"{frontend_url}/?token={jwt_token}")  # type: ignore[return-value]
-    finally:
-        db.close()
+        else:
+            # Passwords here were never proven to belong to the owner of the address,
+            # so someone could have registered it first and waited. Google has now
+            # proven ownership: drop the password and whoever was using it.
+            user.google_id = google_id
+            user.password_hash = None
+            end_all_sessions(user.id)
+        db.commit()
+    sign_in(user)
+    return redirect(target)

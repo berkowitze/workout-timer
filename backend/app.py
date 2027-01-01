@@ -1,89 +1,74 @@
-import os
-from collections.abc import Generator
+import logging
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
-from flask import Flask, send_from_directory
-from flask_cors import CORS
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from flask import Flask, jsonify, send_from_directory
+from flask.typing import ResponseReturnValue
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-load_dotenv()
+import config
+import db
+import errors
+from ratelimit import limiter
+from routes.admin import admin_bp
+from routes.ai import ai_bp
+from routes.attempts import attempts_bp
+from routes.auth import auth_bp, oauth
+from routes.exercises import exercises_bp
+from routes.workouts import workouts_bp
+from services import sessions
 
-# Serve frontend static files in production. static_folder=None disables
-# Flask's own auto-registered static route — it would otherwise claim
-# "/<path:path>" itself (since static_url_path="") and 404 directly on any
-# non-root URL, bypassing the SPA-fallback catch-all below entirely.
 FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
-static_folder = str(FRONTEND_DIST) if FRONTEND_DIST.exists() else None
-
-app = Flask(__name__, static_folder=None)
-app.secret_key = os.getenv("JWT_SECRET_KEY", "dev-secret-change-in-production")
-CORS(app)
-
-# Database setup
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://localhost:5432/workout_timer")
-# Handle Railway's postgres:// vs postgresql:// URL format
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def get_db() -> Generator[Session, None, None]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+def create_app() -> Flask:
+    logging.basicConfig(level=logging.INFO)
+    # static_folder=None: Flask's own static route would answer deep links with a 404
+    # before the single-page fallback below got a look in.
+    app = Flask(__name__, static_folder=None)
+    app.secret_key = config.SECRET_KEY
+    app.config.update(MAX_CONTENT_LENGTH=1_000_000, SESSION_COOKIE_SAMESITE="Lax")
+    # Railway terminates TLS in front of us. Without this every visitor shares the
+    # proxy's address, and so shares one rate limit, and cookies are never Secure.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
+
+    for module in (db, errors, sessions):
+        module.init_app(app)
+    limiter.init_app(app)
+    oauth.init_app(app)
+    for bp in (auth_bp, workouts_bp, ai_bp, attempts_bp, admin_bp, exercises_bp):
+        app.register_blueprint(bp, url_prefix="/api")
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {"status": "ok"}
+
+    @app.route("/api/", defaults={"path": ""}, methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
+    @app.route("/api/<path:path>", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
+    def unknown_api(path: str) -> ResponseReturnValue:
+        return jsonify({"error": "Not found.", "code": "not_found"}), 404
+
+    @app.get("/", defaults={"path": ""})
+    @app.get("/<path:path>")
+    def frontend(path: str) -> ResponseReturnValue:
+        if not FRONTEND_DIST.exists():
+            return jsonify({"error": "The frontend has not been built."}), 404
+        if path and (FRONTEND_DIST / path).is_file():
+            response = send_from_directory(FRONTEND_DIST, path)
+            if path.startswith("assets/"):  # names contain a content hash
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
+        if path.startswith("assets/"):
+            return "Not found", 404
+        # Always revalidated, or a phone keeps running last month's build.
+        response = send_from_directory(FRONTEND_DIST, "index.html")
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    return app
 
 
-# Import and register routes (must be after app/db setup to avoid circular imports)
-from routes.admin import admin_bp  # noqa: E402
-from routes.ai import ai_bp  # noqa: E402
-from routes.attempts import attempts_bp, limiter  # noqa: E402
-from routes.auth import auth_bp, oauth  # noqa: E402
-from routes.exercises import exercises_bp  # noqa: E402
-from routes.workouts import workouts_bp  # noqa: E402
-
-limiter.init_app(app)
-
-oauth.init_app(app)
-oauth.register(
-    name="google",
-    client_id=os.getenv("GOOGLE_CLIENT_ID"),
-    client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
-    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
-    client_kwargs={"scope": "openid email profile"},
-)
-
-app.register_blueprint(auth_bp, url_prefix="/api")
-app.register_blueprint(workouts_bp, url_prefix="/api")
-app.register_blueprint(ai_bp, url_prefix="/api")
-app.register_blueprint(attempts_bp, url_prefix="/api")
-app.register_blueprint(admin_bp, url_prefix="/api")
-app.register_blueprint(exercises_bp, url_prefix="/api")
-
-
-@app.route("/api/health")
-def health() -> dict[str, Any]:
-    return {"status": "ok"}
-
-
-# Serve frontend for all non-API routes (SPA support)
-@app.route("/", defaults={"path": ""})
-@app.route("/<path:path>")
-def serve_frontend(path: str) -> Any:
-    if static_folder is None:
-        return {"error": "Frontend not built"}, 404
-    # Serve the file if it exists, otherwise serve index.html for SPA routing
-    file_path = Path(static_folder) / path
-    if path and file_path.exists():
-        return send_from_directory(static_folder, path)
-    return send_from_directory(static_folder, "index.html")
-
+app = create_app()
 
 if __name__ == "__main__":
     app.run(debug=True, port=5001)

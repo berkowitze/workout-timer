@@ -2,25 +2,36 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import declarative_base
-
-Base = declarative_base()
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class Workout(Base):  # type: ignore[valid-type, misc]
+class Base(DeclarativeBase):
+    pass
+
+
+class Workout(Base):
     __tablename__ = "workouts"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name = Column(String(255), nullable=False)
-    exercises = Column(JSONB, nullable=False)
-    # False for the private row auto-created behind any workout run (ad-hoc or
-    # not) so WorkoutAttempt always has something to point at; True once the
-    # user explicitly promotes it via "Save as Shared", which is what makes it
-    # eligible for the public "Load Shared Workout" list and a share link.
-    is_shared = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    exercises: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    # Null for rows from before workouts had owners, and for guests' runs.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True
+    )
+    # True when it belongs in the owner's library. False for the snapshot kept behind
+    # a one-off run so its attempt has something to point at.
+    is_saved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Listed in the community library and openable by anyone with the link.
+    is_shared: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+    # Deleting hides the workout but keeps the row, because past attempts refer to it.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -28,40 +39,67 @@ class Workout(Base):  # type: ignore[valid-type, misc]
             "name": self.name,
             "exercises": self.exercises,
             "is_shared": self.is_shared,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 
 
-class User(Base):  # type: ignore[valid-type, misc]
+class User(Base):
     __tablename__ = "users"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    email = Column(String(255), unique=True, nullable=False, index=True)
-    password_hash = Column(String(255), nullable=True)  # null for Google-only users
-    google_id = Column(String(255), unique=True, nullable=True, index=True)
-    is_admin = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    password_hash: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )  # null for Google-only users
+    google_id: Mapped[str | None] = mapped_column(
+        String(255), unique=True, nullable=True, index=True
+    )
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.utcnow)
 
 
-class WorkoutAttempt(Base):  # type: ignore[valid-type, misc]
+class AuthSession(Base):
+    """One signed-in browser. The cookie holds a random token; only its hash is stored."""
+
+    __tablename__ = "auth_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.utcnow
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class WorkoutAttempt(Base):
     __tablename__ = "workout_attempts"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    workout_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id"), nullable=False, index=True)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workout_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workouts.id"), nullable=False, index=True
+    )
     # Nullable: set from a valid JWT when present, else null for a guest attempt.
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True
+    )
     # Client-generated UUID identifying a returning guest, sent only when there's no user_id.
-    anonymous_id = Column(String(255), nullable=True, index=True)
-    status = Column(String(20), nullable=False, default="started")
-    total_exercises = Column(Integer, nullable=False)
-    numeric_exercise_count = Column(Integer, nullable=False)
-    exercises_completed = Column(Integer, nullable=False, default=0)
+    anonymous_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="started")
+    total_exercises: Mapped[int] = mapped_column(Integer, nullable=False)
+    numeric_exercise_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    exercises_completed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Null whenever the workout has any rep-based exercise (no fixed expected length).
-    expected_duration_seconds = Column(Integer, nullable=True)
-    duration_seconds = Column(Integer, nullable=True)
-    started_at = Column(DateTime, default=datetime.utcnow)
-    completed_at = Column(DateTime, nullable=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    expected_duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -81,7 +119,7 @@ class WorkoutAttempt(Base):  # type: ignore[valid-type, misc]
         }
 
 
-class ParseEvent(Base):  # type: ignore[valid-type, misc]
+class ParseEvent(Base):
     """Log of every prompt -> workout parse/modification call, for later analytics
     (e.g. spotting recurring misparses or feeding prompt-tuning). session_id groups
     a fresh parse with any follow-up modification calls made against its result;
@@ -89,44 +127,50 @@ class ParseEvent(Base):  # type: ignore[valid-type, misc]
 
     __tablename__ = "parse_events"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    session_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    turn_index = Column(Integer, nullable=False, default=0)
-    is_modification = Column(Boolean, nullable=False, default=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    turn_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_modification: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Nullable for schema symmetry with WorkoutAttempt, though /parse-workout
     # currently requires auth so user_id is always set in practice.
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True)
-    anonymous_id = Column(String(255), nullable=True, index=True)
-    prompt_text = Column(Text, nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True
+    )
+    anonymous_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    prompt_text: Mapped[str] = mapped_column(Text, nullable=False)
     # Exercises sent as context for a modification call; null for a fresh parse.
-    input_exercises = Column(JSONB, nullable=True)
+    input_exercises: Mapped[Any] = mapped_column(JSONB, nullable=True)
     # Null if the call failed after exhausting retries.
-    output_exercises = Column(JSONB, nullable=True)
-    success = Column(Boolean, nullable=False)
-    error_message = Column(Text, nullable=True)
-    model = Column(String(100), nullable=False)
-    retry_count = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    output_exercises: Mapped[Any] = mapped_column(JSONB, nullable=True)
+    success: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, index=True
+    )
 
 
-class Exercise(Base):  # type: ignore[valid-type, misc]
+class Exercise(Base):
     """A canonical exercise in the admin-managed library, matched against free-text
     exercise names typed/parsed into workouts. See plans/02-exercise-library-matching.md."""
 
     __tablename__ = "exercises"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name = Column(String(255), nullable=False)
-    aliases = Column(JSONB, nullable=False, default=list)
-    description = Column(Text, nullable=True)
-    video_url = Column(String(500), nullable=True)
-    needs_equipment = Column(Boolean, nullable=False, default=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    aliases: Mapped[Any] = mapped_column(JSONB, nullable=False, default=list)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    video_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    needs_equipment: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Embedding of "name + aliases" (OpenAI text-embedding-3-small), recomputed
     # whenever name/aliases change. Brute-force cosine-compared in Python at
     # match time rather than a pgvector column - see the matching plan doc.
-    embedding = Column(JSONB, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    embedding: Mapped[Any] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -141,17 +185,19 @@ class Exercise(Base):  # type: ignore[valid-type, misc]
         }
 
 
-class UnmatchedExerciseTerm(Base):  # type: ignore[valid-type, misc]
+class UnmatchedExerciseTerm(Base):
     """A normalized exercise name that failed to match the library, so admins have
     a queue of real-world gaps to alias or add rather than a one-time seed."""
 
     __tablename__ = "unmatched_exercise_terms"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    raw_name = Column(String(255), nullable=False, unique=True, index=True)
-    seen_count = Column(Integer, nullable=False, default=1)
-    last_seen_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    resolved = Column(Boolean, nullable=False, default=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    raw_name: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    seen_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    last_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+    resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
