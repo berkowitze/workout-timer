@@ -3,6 +3,7 @@ import { expand, type Exercise } from "../lib/workout";
 import {
   addTime,
   advance,
+  back,
   elapsed,
   next,
   pause,
@@ -88,6 +89,12 @@ describe("engine", () => {
     expect(previous(steps, run, s(25))).toMatchObject({ index: 1, base: 0 });
     const fresh = advance(steps, startRun(steps, T0, 0), s(21)).run;
     expect(previous(steps, fresh, s(21)).index).toBe(0);
+  });
+
+  it("goes back a step however far into this one it is", () => {
+    const run = advance(steps, startRun(steps, T0, 0), s(25)).run;
+    expect(back(steps, run, s(25))).toMatchObject({ index: 0, base: 0 });
+    expect(back(steps, startRun(steps, T0, 0), s(5))).toMatchObject({ index: 0, base: 0 });
   });
 
   it("adds time to the current step only", () => {

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from flask import Blueprint, Response, jsonify, request
-from sqlalchemy import Float, Integer, cast, func
+from sqlalchemy import Float, Integer, cast, func, or_
 
 from db import get_db
 from errors import ApiError, json_body
@@ -43,7 +43,7 @@ def summary() -> Response:
             db,
             Workout,
             Workout.created_at,
-            Workout.is_shared.is_(True),
+            or_(Workout.is_shared, Workout.link_shared),
             Workout.deleted_at.is_(None),
         ),
         "users": _volume_counts(db, User, User.created_at),
@@ -68,7 +68,7 @@ def summary() -> Response:
     saved_attempts = (
         db.query(func.count(WorkoutAttempt.id))
         .join(Workout, Workout.id == WorkoutAttempt.workout_id)
-        .filter(Workout.is_shared.is_(True))
+        .filter(or_(Workout.is_shared, Workout.link_shared))
         .scalar()
     )
     ad_hoc_attempts = total_attempts - saved_attempts
@@ -175,7 +175,9 @@ def timeseries() -> Response:
     )
     if metric == "workouts":
         # Same content-metric reasoning as volume.workouts.
-        query = query.filter(Workout.is_shared.is_(True), Workout.deleted_at.is_(None))
+        query = query.filter(
+            or_(Workout.is_shared, Workout.link_shared), Workout.deleted_at.is_(None)
+        )
     counts_by_day = {day.isoformat(): count for day, count in query.group_by("day").all()}
 
     series = []

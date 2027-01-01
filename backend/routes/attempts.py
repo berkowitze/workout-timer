@@ -9,7 +9,7 @@ from flask.typing import ResponseReturnValue
 
 from db import get_db
 from errors import ApiError, json_body
-from models import Workout, WorkoutAttempt
+from models import ParseEvent, Workout, WorkoutAttempt
 from ratelimit import limiter
 from routes.workouts import clean_exercises, parse_id
 from services.sessions import current_user, require_user
@@ -43,7 +43,7 @@ def start_attempt() -> ResponseReturnValue:
     if data.get("workout_id"):
         workout = db.get(Workout, parse_id(str(data["workout_id"])))
         mine = workout is not None and user is not None and workout.user_id == user.id
-        if workout is None or workout.deleted_at or not (workout.is_shared or mine):
+        if workout is None or workout.deleted_at or not (workout.is_open or mine):
             workout = None  # deleted or unshared since it was opened: still worth recording
     if workout is None:
         name = data.get("name")
@@ -135,7 +135,7 @@ def history() -> Response:
 @attempts_bp.post("/history/claim")
 @limiter.limit("10/minute")
 def claim_guest_runs() -> Response:
-    """After signing in, move runs this browser made as a guest into the account."""
+    """After signing in, move what this browser did as a guest into the account."""
     user = require_user()
     anonymous_id = json_body().get("anonymous_id")
     try:
@@ -148,5 +148,8 @@ def claim_guest_runs() -> Response:
         .filter(WorkoutAttempt.anonymous_id == str(anonymous_id), WorkoutAttempt.user_id.is_(None))
         .update({"user_id": user.id, "anonymous_id": None}, synchronize_session=False)
     )
+    db.query(ParseEvent).filter(
+        ParseEvent.anonymous_id == str(anonymous_id), ParseEvent.user_id.is_(None)
+    ).update({"user_id": user.id, "anonymous_id": None}, synchronize_session=False)
     db.commit()
     return jsonify({"claimed": claimed})

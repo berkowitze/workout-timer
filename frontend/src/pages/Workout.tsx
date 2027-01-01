@@ -37,6 +37,14 @@ export default function WorkoutPage() {
     };
   }, [id, user?.id, attempt]);
 
+  const title = workout?.id === id ? workout.name : null;
+  useEffect(() => {
+    if (title) document.title = title;
+    return () => {
+      document.title = "Countdown";
+    };
+  }, [title]);
+
   if (error) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12">
@@ -66,11 +74,7 @@ export default function WorkoutPage() {
 
   const steps = expand(workout.exercises);
   const edit = () => {
-    openInEditor(
-      workout.name,
-      workout.exercises,
-      workout.is_mine ? { id, isShared: workout.is_shared } : undefined
-    );
+    openInEditor(workout.name, workout.exercises, workout.is_mine ? id : undefined);
     void navigate("/");
   };
   const act = async (work: () => Promise<void>) => {
@@ -81,10 +85,11 @@ export default function WorkoutPage() {
       toast(e.message);
     }
   };
-  const setShared = (is_shared: boolean) =>
+  const shared = workout.visibility !== "private";
+  const setShared = (share: boolean) =>
     act(async () => {
-      setWorkout(await api.updateWorkout(id, { is_shared }));
-      if (is_shared) setDialog("share");
+      setWorkout(await api.updateWorkout(id, { visibility: share ? "link" : "private" }));
+      if (share) setDialog("share");
       else toast("Only you can see it now");
     });
 
@@ -99,12 +104,10 @@ export default function WorkoutPage() {
               label: "Copy as text",
               onSelect: () => void copy(`${workout.name}\n${toText(workout.exercises)}`, "Copied"),
             },
-            ...(workout.is_shared
-              ? [{ label: "Share link", onSelect: () => setDialog("share") }]
-              : []),
+            ...(shared ? [{ label: "Share link", onSelect: () => setDialog("share") }] : []),
             ...(workout.is_mine
               ? [
-                  workout.is_shared
+                  shared
                     ? { label: "Stop sharing", onSelect: () => void setShared(false) }
                     : { label: "Share", onSelect: () => void setShared(true) },
                   { label: "Delete", danger: true, onSelect: () => setDialog("delete") },
@@ -137,13 +140,13 @@ export default function WorkoutPage() {
         </div>
       </div>
       {dialog === "share" && (
-        <ShareDialog id={id} name={workout.name} onClose={() => setDialog(null)} />
+        <ShareDialog workout={workout} onChange={setWorkout} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
         <Dialog title={`Delete ${workout.name}?`} onClose={() => setDialog(null)}>
           <p className="mb-5">
-            {workout.is_shared ? "The link you shared will stop working. " : ""}Runs you've done
-            stay in your history.
+            {shared ? "The link you shared will stop working. " : ""}Runs you've done stay in your
+            history.
           </p>
           <div className="flex gap-2">
             <button

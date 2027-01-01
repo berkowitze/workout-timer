@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 from flask.typing import ResponseReturnValue
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -16,7 +16,7 @@ from routes.attempts import attempts_bp
 from routes.auth import auth_bp, oauth
 from routes.exercises import exercises_bp
 from routes.workouts import workouts_bp
-from services import sessions
+from services import previews, sessions
 
 FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
@@ -48,6 +48,18 @@ def create_app() -> Flask:
     def unknown_api(path: str) -> ResponseReturnValue:
         return jsonify({"error": "Not found.", "code": "not_found"}), 404
 
+    @app.get("/w/<workout_id>/preview.png")
+    @limiter.limit("60/minute")
+    def preview_image(workout_id: str) -> ResponseReturnValue:
+        workout = previews.find_open(workout_id)
+        if workout is None:
+            return "Not found", 404
+        response = Response(previews.draw(workout.name, workout.exercises), mimetype="image/png")
+        # Short, so it does not long outlive the sharing.
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        response.headers["X-Robots-Tag"] = "noindex"
+        return response
+
     @app.get("/", defaults={"path": ""})
     @app.get("/<path:path>")
     def frontend(path: str) -> ResponseReturnValue:
@@ -60,10 +72,19 @@ def create_app() -> Flask:
             return response
         if path.startswith("assets/"):
             return "Not found", 404
+        html = (FRONTEND_DIST / "index.html").read_text(encoding="utf-8")
+        root, listed = request.url_root.rstrip("/"), True
+        if path.startswith("w/"):
+            html, listed = previews.workout_page(html, path[2:].rstrip("/"), root)
+        else:
+            html = previews.site_page(html, root)
+        response = Response(html, mimetype="text/html")
+        if not listed:
+            response.headers["X-Robots-Tag"] = "noindex"
         # Always revalidated, or a phone keeps running last month's build.
-        response = send_from_directory(FRONTEND_DIST, "index.html")
         response.headers["Cache-Control"] = "no-cache"
-        return response
+        response.add_etag()
+        return response.make_conditional(request)
 
     return app
 

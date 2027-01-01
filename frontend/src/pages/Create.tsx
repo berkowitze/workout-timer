@@ -2,8 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Editor } from "../editor/Editor";
 import { withIds } from "../editor/tree";
-import { api, ApiError } from "../lib/api";
-import { refreshUser, requireSignIn, setPending, takePending } from "../lib/auth";
+import { api, ApiError, type SavedWorkout } from "../lib/api";
+import {
+  currentUser,
+  refreshUser,
+  requireSignIn,
+  setGuestTries,
+  setPending,
+  takePending,
+  useGuestTries,
+  useUser,
+} from "../lib/auth";
 import {
   clearDraft,
   draftExercises,
@@ -17,6 +26,7 @@ import {
   useDraft,
   usePreviousDraft,
 } from "../lib/draft";
+import { guestId } from "../lib/id";
 import { TEMPLATES } from "../lib/templates";
 import { expand, formatTotal, toText } from "../lib/workout";
 import { begin } from "../timer/session";
@@ -45,9 +55,7 @@ function useParser() {
   const parse = async (text: string): Promise<boolean> => {
     if (!text.trim() || abort.current) return false;
     setError("");
-    setPending({ kind: "parse", text });
-    if (!(await requireSignIn("Sign in to build workouts from text"))) return false;
-    setPending(null);
+    let signInFor = "";
     const controller = new AbortController();
     abort.current = controller;
     setBusy(true);
@@ -58,12 +66,14 @@ function useParser() {
         {
           text,
           session_id: draft.sessionId,
+          ...(currentUser() ? {} : { anonymous_id: guestId() }),
           ...(editing
             ? { current_exercises: draftExercises(draft), current_name: draft.name }
             : {}),
         },
         controller.signal
       );
+      if (result.guest_tries_left !== null) setGuestTries(result.guest_tries_left);
       editDraft({
         name: result.name || draft.name || "Workout",
         nodes: withIds(result.exercises),
@@ -72,15 +82,40 @@ function useParser() {
       });
       return true;
     } catch (e) {
-      if (e instanceof ApiError) setError(e.message);
+      if (e instanceof ApiError && e.code === "guest_limit") {
+        setGuestTries(0);
+        signInFor = "Sign in to keep building from text";
+      } else if (e instanceof ApiError && e.code === "signed_out") {
+        signInFor = "Sign in again to build from text";
+      } else if (e instanceof ApiError) setError(e.message);
       else if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
-      return false;
+      if (!signInFor) return false;
     } finally {
       abort.current = null;
       setBusy(false);
     }
+    setPending({ kind: "parse", text }); // signing in with Google leaves the page
+    if (!(await requireSignIn(signInFor))) return false;
+    setPending(null);
+    return parse(text);
   };
   return { parse, busy, error, cancel: () => abort.current?.abort() };
+}
+
+/** What someone without an account can still do. Nothing once signed in. */
+function GuestTries() {
+  const user = useUser();
+  const left = useGuestTries();
+  if (user) return null;
+  return (
+    <p className="mt-2 text-soft">
+      {left === null
+        ? "No account needed to try it."
+        : left > 0
+          ? `${left} free ${left === 1 ? "try" : "tries"} left without an account.`
+          : "You've used your free tries. Sign in to keep building from text."}
+    </p>
+  );
 }
 
 function Working({ label, onCancel }: { label: string; onCancel: () => void }) {
@@ -112,7 +147,7 @@ export default function Create() {
   const draft = useDraft();
   const parser = useParser();
   const [text, setText] = useState(resume?.kind === "parse" ? resume.text : "");
-  const [sharing, setSharing] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<SavedWorkout | null>(null);
   const empty = draft.nodes.length === 0;
 
   const submit = async (value = text) => {
@@ -133,14 +168,16 @@ export default function Create() {
     setPending(null);
     const now = getDraft();
     const body = { name: now.name.trim() || "Workout", exercises: draftExercises(now) };
-    const shared = share || now.isShared;
     try {
-      const saved = now.savedId
-        ? await api.updateWorkout(now.savedId, { ...body, is_shared: shared })
-        : await api.createWorkout({ ...body, is_shared: shared });
+      // Saving leaves who can see it alone.
+      let saved = now.savedId
+        ? await api.updateWorkout(now.savedId, body)
+        : await api.createWorkout({ ...body, visibility: share ? "link" : "private" });
+      if (share && saved.visibility === "private")
+        saved = await api.updateWorkout(saved.id, { visibility: "link" });
       if (!now.name.trim()) editDraft({ name: saved.name });
       markSaved(saved);
-      if (share) setSharing(saved.id);
+      if (share) setSharing(saved);
       else toast("Saved to your library");
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
@@ -184,7 +221,9 @@ export default function Create() {
           }}
         />
       )}
-      {sharing && <ShareDialog id={sharing} name={draft.name} onClose={() => setSharing(null)} />}
+      {sharing && (
+        <ShareDialog workout={sharing} onChange={setSharing} onClose={() => setSharing(null)} />
+      )}
     </>
   );
 }
@@ -251,6 +290,7 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
             Build workout
           </button>
         )}
+        {!parser.busy && <GuestTries />}
       </form>
       {!parser.busy && (
         <>
@@ -385,6 +425,7 @@ function Board({
             </button>
           </div>
         )}
+        {!parser.busy && <GuestTries />}
         {parser.error && (
           <p role="alert" className="mt-2 font-semibold text-danger">
             {parser.error}

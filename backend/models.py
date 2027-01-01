@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, false
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -24,8 +24,12 @@ class Workout(Base):
     # True when it belongs in the owner's library. False for the snapshot kept behind
     # a one-off run so its attempt has something to point at.
     is_saved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # Listed in the community library and openable by anyone with the link.
+    # Use visibility rather than these two. is_shared: listed in the community library and
+    # openable by anyone. link_shared: openable by anyone who has the link, listed nowhere.
     is_shared: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    link_shared: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
@@ -33,12 +37,26 @@ class Workout(Base):
     # Deleting hides the workout but keeps the row, because past attempts refer to it.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+    @property
+    def visibility(self) -> str:
+        return "public" if self.is_shared else "link" if self.link_shared else "private"
+
+    @visibility.setter
+    def visibility(self, value: str) -> None:
+        self.is_shared = value == "public"
+        self.link_shared = value == "link"
+
+    @property
+    def is_open(self) -> bool:
+        """Whether someone other than the owner may see it, given its id."""
+        return self.deleted_at is None and self.visibility != "private"
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": str(self.id),
             "name": self.name,
             "exercises": self.exercises,
-            "is_shared": self.is_shared,
+            "visibility": self.visibility,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
@@ -131,8 +149,7 @@ class ParseEvent(Base):
     session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     turn_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_modification: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # Nullable for schema symmetry with WorkoutAttempt, though /parse-workout
-    # currently requires auth so user_id is always set in practice.
+    # A guest has anonymous_id instead, until they sign in and it is claimed.
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True
     )
@@ -149,6 +166,20 @@ class ParseEvent(Base):
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=datetime.utcnow, index=True
     )
+
+
+class AiUsage(Base):
+    """Running counts behind the AI limits. Only services/ai_budget.py writes here.
+
+    scope is "total", "guests", "model:<spec>", "user:<id>", "guest:<id>", or a hashed
+    address. period is a UTC date, or "all" for counts that never reset."""
+
+    __tablename__ = "ai_usage"
+
+    scope: Mapped[str] = mapped_column(String(100), primary_key=True)
+    period: Mapped[str] = mapped_column(String(10), primary_key=True)
+    requests: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class Exercise(Base):

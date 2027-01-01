@@ -148,7 +148,8 @@ export default function Library() {
                     <Ribbon steps={steps} height={14} />
                     <span className="mt-1 block text-base text-soft">
                       {w.runs ? `Run ${w.runs} ${w.runs === 1 ? "time" : "times"}` : "Not run yet"}
-                      {scope === "mine" && w.is_shared ? ", shared" : ""}
+                      {scope === "mine" && w.visibility === "link" ? ", shared by link" : ""}
+                      {scope === "mine" && w.visibility === "public" ? ", in Community" : ""}
                     </span>
                   </Link>
                 </li>

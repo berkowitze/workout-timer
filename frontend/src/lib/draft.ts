@@ -10,7 +10,6 @@ export interface Draft {
   nodes: Node[];
   /** The library workout this edits, if it is one of ours. */
   savedId: string | null;
-  isShared: boolean;
   /** What was last saved, to know whether there is anything to save. */
   saved: string | null;
   /** Ties follow-up requests to the same AI conversation. */
@@ -19,7 +18,7 @@ export interface Draft {
   prompt?: string;
 }
 
-const EMPTY: Draft = { name: "", nodes: [], savedId: null, isShared: false, saved: null };
+const EMPTY: Draft = { name: "", nodes: [], savedId: null, saved: null };
 
 const draftStore = createStore<Draft>(EMPTY, {
   key: "countdown.draft",
@@ -55,9 +54,7 @@ export function undo(): void {
   draftStore.set((now) => {
     // Undoing an edit must not forget a save made since.
     const sameWorkout = previous.nodes.length > 0 && now.nodes.length > 0 && !previous.savedId;
-    return sameWorkout
-      ? { ...previous, savedId: now.savedId, saved: now.saved, isShared: now.isShared }
-      : previous;
+    return sameWorkout ? { ...previous, savedId: now.savedId, saved: now.saved } : previous;
   });
 }
 
@@ -72,32 +69,21 @@ function canonical(name: string, exercises: Exercise[]): string {
 
 export const isDirty = (d: Draft) => canonical(d.name, draftExercises(d)) !== d.saved;
 
-export function markSaved(workout: {
-  id: string;
-  name: string;
-  exercises: Exercise[];
-  is_shared: boolean;
-}): void {
+export function markSaved(workout: { id: string; name: string; exercises: Exercise[] }): void {
   draftStore.set((d) => ({
     ...d,
     savedId: workout.id,
-    isShared: workout.is_shared,
     saved: canonical(workout.name, workout.exercises),
   }));
 }
 
-/** Put a workout on the board. Pass `own` when saving should update that workout. */
-export function openInEditor(
-  name: string,
-  exercises: Exercise[],
-  own?: { id: string; isShared: boolean }
-): void {
+/** Put a workout on the board. Pass `ownId` when saving should update that workout. */
+export function openInEditor(name: string, exercises: Exercise[], ownId?: string): void {
   editDraft({
     name,
     nodes: withIds(exercises),
-    savedId: own?.id ?? null,
-    isShared: own?.isShared ?? false,
-    saved: own ? canonical(name, exercises) : null,
+    savedId: ownId ?? null,
+    saved: ownId ? canonical(name, exercises) : null,
     sessionId: undefined,
     prompt: undefined,
   });
@@ -108,7 +94,7 @@ export const clearDraft = () => editDraft({ ...EMPTY, sessionId: undefined, prom
 /** The library copy is gone, so the draft is a new workout again. */
 export function forgetSaved(id: string): void {
   if (draftStore.get().savedId === id)
-    draftStore.set((d) => ({ ...d, savedId: null, saved: null, isShared: false }));
+    draftStore.set((d) => ({ ...d, savedId: null, saved: null }));
 }
 
 /** The draft as a real workout: rows nobody has named yet still have to be called something. */

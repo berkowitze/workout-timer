@@ -12,7 +12,7 @@ import os
 import re
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from typing import Any
+from typing import Any, Protocol
 
 from parsing.llm import LLMError, complete_json, is_configured
 from parsing.prompts import EDIT_PROMPT, PARSE_PROMPT
@@ -29,6 +29,14 @@ HEDGE_SECONDS = 4.0  # no answer by now: start the next model as well
 
 _pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="parse")
 _PLACEHOLDER_NAME = re.compile(r"\b(workout|routine|session|circuit|training)\b", re.I)
+
+
+class Meter(Protocol):
+    """Keeps track of what the calls cost. See services/ai_budget.py."""
+
+    def settle(self, spec: str, input_tokens: int, output_tokens: int) -> None: ...
+
+    def release(self, spec: str) -> None: ...
 
 
 class ParseFailed(Exception):
@@ -52,6 +60,7 @@ def run_model(
     history: list[str] | None = None,
     problem: str | None = None,
     timeout: float = TIMEOUT_SECONDS,
+    meter: Meter | None = None,
 ) -> dict[str, Any]:
     """One attempt on one model. Raises LLMError or ValueError."""
     if current:
@@ -68,7 +77,11 @@ def run_model(
     if problem:
         content += f"\n\n(A previous answer was rejected: {problem})"
 
-    data = complete_json(spec, system, content, LLM_SCHEMA, timeout=timeout)
+    def report(input_tokens: int, output_tokens: int) -> None:
+        if meter:
+            meter.settle(spec, input_tokens, output_tokens)
+
+    data = complete_json(spec, system, content, LLM_SCHEMA, timeout=timeout, report=report)
     if not isinstance(data, dict):
         raise ValueError("expected an object")
     exercises = validate_exercises(data.get("exercises"), max_depth=MAX_DEPTH + 1)
@@ -76,38 +89,48 @@ def run_model(
     return {"name": str(data.get("name") or "").strip()[:255], "exercises": exercises}
 
 
+def configured_models() -> list[str]:
+    return [m for m in PARSE_MODELS if is_configured(m)]
+
+
 def parse_with_ai(
     text: str,
     current: list[dict[str, Any]] | None = None,
     current_name: str = "",
     history: list[str] | None = None,
+    meter: Meter | None = None,
 ) -> tuple[dict[str, Any], str, int]:
     """Returns (workout, model used, number of extra models started)."""
     problem: str | None = None
-    waiting = [m for m in PARSE_MODELS if is_configured(m)]
+    waiting = configured_models()
     running: dict[Future[dict[str, Any]], str] = {}
     started = 0
     deadline = time.monotonic() + TIMEOUT_SECONDS
-    while (left := deadline - time.monotonic()) > 0 and (waiting or running):
-        if waiting:
-            spec = waiting.pop(0)
-            future = _pool.submit(
-                run_model, spec, text, current,
-                current_name=current_name, history=history, problem=problem, timeout=left,
+    try:
+        while (left := deadline - time.monotonic()) > 0 and (waiting or running):
+            if waiting:
+                spec = waiting.pop(0)
+                future = _pool.submit(
+                    run_model, spec, text, current,
+                    current_name=current_name, history=history, problem=problem, timeout=left, meter=meter,
+                )  # fmt: skip
+                running[future] = spec
+                started += 1
+            done, _ = wait(
+                running, timeout=min(left, HEDGE_SECONDS) if waiting else left,
+                return_when=FIRST_COMPLETED,
             )  # fmt: skip
-            running[future] = spec
-            started += 1
-        done, _ = wait(
-            running, timeout=min(left, HEDGE_SECONDS) if waiting else left,
-            return_when=FIRST_COMPLETED,
-        )  # fmt: skip
-        for future in done:
-            spec = running.pop(future)
-            try:
-                return future.result(), spec, started - 1
-            except LLMError as e:
-                log.warning("parse: %s failed: %s", spec, e)
-            except ValueError as e:
-                problem = str(e)[:500]
-                log.warning("parse: %s gave an invalid workout: %s", spec, problem)
+            for future in done:
+                spec = running.pop(future)
+                try:
+                    return future.result(), spec, started - 1
+                except LLMError as e:
+                    log.warning("parse: %s failed: %s", spec, e)
+                except ValueError as e:
+                    problem = str(e)[:500]
+                    log.warning("parse: %s gave an invalid workout: %s", spec, problem)
+    finally:
+        for spec in waiting:
+            if meter:
+                meter.release(spec)
     raise ParseFailed(problem or "no model answered")

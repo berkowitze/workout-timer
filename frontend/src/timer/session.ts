@@ -199,6 +199,7 @@ export const controls = {
   pause: () => change(engine.pause),
   next: () => change((run, now) => engine.next(steps, run, now)),
   previous: () => change((run, now) => engine.previous(steps, run, now)),
+  back: () => change((run, now) => engine.back(steps, run, now)),
   addTime: (seconds: number) => change((run) => engine.addTime(steps, run, seconds * 1000)),
 };
 
