@@ -1,9 +1,18 @@
 import { useState } from "react";
-import { ApiError } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { answerAsk, goToGoogle, setPending, signIn, useAuthAsk } from "../lib/auth";
 import { Dialog } from "./Dialog";
 
-export function AuthForm({ onDone, next }: { onDone: () => void; next?: string }) {
+export function AuthForm({
+  onDone,
+  next,
+  startForgot = false,
+}: {
+  onDone: () => void;
+  next?: string;
+  startForgot?: boolean;
+}) {
+  const [forgot, setForgot] = useState(startForgot);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,6 +35,8 @@ export function AuthForm({ onDone, next }: { onDone: () => void; next?: string }
     }
   };
 
+  if (forgot)
+    return <ForgotPassword email={email} setEmail={setEmail} onBack={() => setForgot(false)} />;
   return (
     <div>
       <button
@@ -87,7 +98,21 @@ export function AuthForm({ onDone, next }: { onDone: () => void; next?: string }
           {busy ? "One moment" : creating ? "Create account" : "Sign in"}
         </button>
       </form>
-      <p className="mt-4 text-center">
+      {!creating && (
+        <p className="mt-2 text-center">
+          <button
+            type="button"
+            className="link min-h-11"
+            onClick={() => {
+              setForgot(true);
+              setError("");
+            }}
+          >
+            Forgot your password?
+          </button>
+        </p>
+      )}
+      <p className="mt-2 text-center">
         {creating ? "Already have an account?" : "New here?"}{" "}
         <button
           type="button"
@@ -98,6 +123,76 @@ export function AuthForm({ onDone, next }: { onDone: () => void; next?: string }
           }}
         >
           {creating ? "Sign in" : "Create an account"}
+        </button>
+      </p>
+    </div>
+  );
+}
+
+function ForgotPassword({
+  email,
+  setEmail,
+  onBack,
+}: {
+  email: string;
+  setEmail: (email: string) => void;
+  onBack: () => void;
+}) {
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api.forgotPassword(email);
+      setSent(true);
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      {sent ? (
+        <p role="status">
+          If there's an account for <span className="font-semibold break-words">{email}</span>,
+          we've emailed it a link to set a new password. The link works for an hour. If you don't
+          see it, check your spam folder.
+        </p>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          <p>Enter your email and we'll send you a link to set a new password.</p>
+          <label className="block">
+            <span className="mb-1 block font-semibold">Email</span>
+            <input
+              className="field"
+              type="email"
+              name="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          {error && (
+            <p role="alert" className="font-semibold text-danger">
+              {error}
+            </p>
+          )}
+          <button className="btn btn-main w-full" disabled={busy}>
+            {busy ? "One moment" : "Send link"}
+          </button>
+        </form>
+      )}
+      <p className="mt-4 text-center">
+        <button type="button" className="link min-h-11 font-bold" onClick={onBack}>
+          Back to sign in
         </button>
       </p>
     </div>

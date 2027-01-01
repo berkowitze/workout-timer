@@ -64,6 +64,12 @@ export async function signIn(
   signedIn(user);
 }
 
+/** Also signs in. `token` is from the emailed link. */
+export async function resetPassword(token: string, password: string): Promise<void> {
+  const { user } = await api.resetPassword(token, password);
+  signedIn(user);
+}
+
 export async function signOut(): Promise<void> {
   await api.logout();
   epoch++;

@@ -100,6 +100,9 @@ export const api = {
     request<{ user: User }>("POST", "/auth/login", { email, password }),
   register: (email: string, password: string) =>
     request<{ user: User }>("POST", "/auth/register", { email, password }),
+  forgotPassword: (email: string) => request<void>("POST", "/auth/password/forgot", { email }),
+  resetPassword: (token: string, password: string) =>
+    request<{ user: User }>("POST", "/auth/password/reset", { token, password }),
   logout: () => request<void>("POST", "/auth/logout"),
 
   parse: (
