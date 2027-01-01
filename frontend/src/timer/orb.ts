@@ -74,7 +74,7 @@ export function createOrb(canvas: HTMLCanvasElement) {
       for (let i = 0; i < COLUMNS; i++) {
         const l = height[Math.max(0, i - 1)];
         const r = height[Math.min(COLUMNS - 1, i + 1)];
-        speed[i] += (900 * (l + r - 2 * height[i]) - 14 * height[i] - 1.6 * speed[i]) * SIM_STEP;
+        speed[i] += (900 * (l + r - 2 * height[i]) - 14 * height[i] - 3.2 * speed[i]) * SIM_STEP;
       }
       for (let i = 0; i < COLUMNS; i++) height[i] += speed[i] * SIM_STEP;
     }
@@ -85,35 +85,40 @@ export function createOrb(canvas: HTMLCanvasElement) {
     const before = previous?.frame;
     if (!before) return;
     if (before.index !== frame.index) {
-      kick(Math.random(), 2.2, 8);
+      kick(Math.random(), 1.2, 8);
       ripples.push({ age: 0, strength: 1 });
       thump = 1;
       popped = [];
       return;
     }
-    if (before.running !== frame.running) kick(0.5, frame.running ? 1.2 : -1.2, 6);
+    if (before.running !== frame.running) kick(0.5, frame.running ? 0.6 : -0.6, 6);
     if (before.left === null || frame.left === null || !before.length || !frame.length) return;
     if (before.length !== frame.length || frame.left > before.left) {
-      kick(0.5, 2, 5); // time was added: pour it in
+      kick(0.5, 1.2, 5); // time was added: pour it in
       return;
     }
     const second = Math.ceil(frame.left / 1000);
     if (second !== Math.ceil(before.left / 1000)) {
       const closing = second <= 3 && second > 0;
-      if (closing) thump = 1;
-      if (closing || frame.tone === "work") ripples.push({ age: 0, strength: closing ? 0.9 : 0.3 });
-      kick(Math.random(), closing ? 1.6 : frame.tone === "rest" ? 0.25 : 0.6);
+      if (closing) thump = 0.6; // with each beep
+      // Everything else happens every other second, and the liquid is left alone at the end.
+      if (second % 2 === 0) {
+        if (closing || frame.tone === "work")
+          ripples.push({ age: 0, strength: closing ? 0.5 : 0.25 });
+        if (!closing) kick(Math.random(), frame.tone === "rest" ? 0.12 : 0.25);
+      }
     }
     const unit = blockSeconds(frame.length / 1000) * 1000;
     const block = Math.floor((frame.length - frame.left) / unit);
-    if (block === Math.floor((before.length - before.left) / unit) + 1) {
+    const quiet = unit === 1000 && second % 2 !== 0;
+    if (!quiet && block === Math.floor((before.length - before.left) / unit) + 1) {
       const from = ((block - 1) * unit * TAU) / frame.length;
       const to = (block * unit * TAU) / frame.length;
       popped.push({
         age: 0,
         from,
         to,
-        sparks: Array.from({ length: frame.tone === "rest" ? 0 : 5 }, () => ({
+        sparks: Array.from({ length: frame.tone === "rest" ? 0 : 3 }, () => ({
           angle: to + (Math.random() - 0.5) * 0.35,
           speed: 0.5 + Math.random(),
         })),
@@ -145,6 +150,8 @@ export function createOrb(canvas: HTMLCanvasElement) {
 
     const timed = frame.left !== null && !!frame.length;
     const share = timed ? frame.left! / frame.length! : 0.62;
+    // Falls from 1 to 0 over the last seconds, so the liquid is flat by the time it runs out.
+    const settle = timed ? Math.min(1, Math.max(0, (frame.left! - 1000) / 6000)) : 1;
     flow += ((frame.running ? 1 : 0) - flow) * (1 - Math.exp(-dt * 4));
     clock += dt * flow;
     level = calm ? share : level + (share - level) * (1 - Math.exp(-dt * 5));
@@ -187,8 +194,10 @@ export function createOrb(canvas: HTMLCanvasElement) {
     ctx.fill();
     ctx.clip();
     const surface = tank - 2 * tank * level * 0.94;
-    const swell = calm ? 0 : tank * (frame.tone === "rest" ? 0.022 : 0.034) * (0.25 + 0.75 * flow);
-    const pace = frame.tone === "rest" ? 0.9 : 1.9;
+    const swell = calm
+      ? 0
+      : tank * (frame.tone === "rest" ? 0.013 : 0.019) * (0.25 + 0.75 * flow) * settle;
+    const pace = frame.tone === "rest" ? 0.8 : 1.3;
     const top = (x: number, layer: number) => {
       const u = x / tank;
       const i = ((u + 1) / 2) * (COLUMNS - 1);
@@ -198,7 +207,7 @@ export function createOrb(canvas: HTMLCanvasElement) {
         surface +
         swell * Math.sin(u * 3.1 + clock * pace + layer * 2.3) +
         swell * 0.5 * Math.sin(u * 5.7 - clock * pace * 1.35 + layer) -
-        tank * splash * (layer ? 0.6 : 1) -
+        tank * splash * settle * (layer ? 0.6 : 1) -
         layer * swell * 0.7
       );
     };
@@ -224,9 +233,9 @@ export function createOrb(canvas: HTMLCanvasElement) {
     ctx.lineWidth = tank * 0.012;
     ctx.stroke();
 
-    // Bubbles: more of them as the end gets closer
+    // Bubbles, thinning out at the end
     if (!calm) {
-      const rate = !timed ? 5 : frame.tone === "rest" ? 2 : 4 + 14 * (1 - share) ** 2;
+      const rate = (frame.tone === "rest" ? 1.2 : 2.5) * settle;
       spawn += dt * flow * rate;
       while (spawn >= 1) {
         spawn -= 1;
@@ -245,7 +254,7 @@ export function createOrb(canvas: HTMLCanvasElement) {
         b.y -= b.speed * dt * flow;
         const x = (b.x + 0.025 * Math.sin(clock * 3 + b.phase)) * tank;
         if (b.y * tank - b.size * tank <= top(x, 0)) {
-          kick((b.x + 1) / 2, b.size * 9, 1.5);
+          kick((b.x + 1) / 2, b.size * 3, 1.5);
           return false;
         }
         ctx.beginPath();
