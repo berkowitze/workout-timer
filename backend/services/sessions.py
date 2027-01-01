@@ -91,7 +91,7 @@ def current_user() -> User | None:
         db.commit()
         g.session_cookie = token
     g.user = user
-    return user  # type: ignore[no-any-return]
+    return user
 
 
 def require_user() -> User:

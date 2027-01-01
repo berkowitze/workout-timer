@@ -3,7 +3,6 @@ import sys
 from logging.config import fileConfig
 
 from alembic import context
-from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
 # migrations/ isn't on sys.path by default even with prepend_sys_path=.
@@ -12,20 +11,15 @@ from sqlalchemy import engine_from_config, pool
 # works regardless of cwd.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from config import database_url  # noqa: E402
 from models import Base  # noqa: E402
-
-load_dotenv()
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
 
-# Same postgres:// -> postgresql:// normalization as app.py (Railway gives
-# us the former, SQLAlchemy 2.x requires the latter).
-database_url = os.getenv("DATABASE_URL", "postgresql://localhost:5432/workout_timer")
-if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
-config.set_main_option("sqlalchemy.url", database_url)
+# The same URL, and so the same driver, as the app.
+config.set_main_option("sqlalchemy.url", database_url())
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

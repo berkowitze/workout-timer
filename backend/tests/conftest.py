@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 TEST_DB = "workout_timer_test"
-_ADMIN_URL = os.getenv("TEST_ADMIN_URL", "postgresql://localhost:5432/postgres")
+_ADMIN_URL = os.getenv("TEST_ADMIN_URL", "postgresql+psycopg2://localhost:5432/postgres")
 os.environ["DATABASE_URL"] = _ADMIN_URL.rsplit("/", 1)[0] + f"/{TEST_DB}"
 os.environ["FRONTEND_URL"] = ""
 os.environ.pop("GOOGLE_REDIRECT_URI", None)

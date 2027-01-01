@@ -160,3 +160,31 @@ def test_database_outage_is_not_a_sign_out(signed_in: Any, monkeypatch: Any) -> 
 def test_saving_requires_an_account(client: Any) -> None:
     r = client.post("/api/workouts", json={"name": "x", "exercises": WORKOUT})
     assert r.status_code == 401 and r.json["code"] == "signed_out"
+
+
+def test_hash_stored_by_bcrypt_4_still_signs_in(client: Any) -> None:
+    stored = "$2b$12$ColwQPTpAh/wXbkYkC7nTe1U1RV7VlOlGCqicNOaUEoTSXt7Rnf4G"  # "correct horse", hashed by bcrypt 4.2.1
+    _sql(
+        "INSERT INTO users (id, email, password_hash) VALUES (gen_random_uuid(), :e, :h)",
+        e="old@example.com",
+        h=stored,
+    )
+    r = client.post(
+        "/api/auth/login", json={"email": "old@example.com", "password": "correct horse"}
+    )
+    assert r.status_code == 200, r.json
+
+
+def test_overlong_password_is_refused_not_a_crash(client: Any, signed_in: Any) -> None:
+    signed_in("a@example.com")
+    for email in ("a@example.com", "nobody@example.com"):
+        r = client.post("/api/auth/login", json={"email": email, "password": "é" * 100})
+        assert r.status_code == 401 and r.json["code"] == "bad_credentials"
+
+
+def test_database_urls_name_the_installed_driver(monkeypatch: Any) -> None:
+    from config import database_url
+
+    for given in ("postgres://u:p@host/db", "postgresql://u:p@host/db"):
+        monkeypatch.setenv("DATABASE_URL", given)
+        assert database_url() == "postgresql+psycopg2://u:p@host/db"
