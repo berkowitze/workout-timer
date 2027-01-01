@@ -1,6 +1,6 @@
 import { moveFor } from "../lib/moves";
 import { splitAmount, stepName, type Exercise } from "../lib/workout";
-import { Buddy, BuddyAsleep } from "./Buddy";
+import { Buddy } from "./Buddy";
 import { StepTile } from "./StepTile";
 
 const TONE = { timed: "text-work", numeric: "text-reps" } as const;
@@ -27,7 +27,7 @@ export function StepList({ exercises }: { exercises: Exercise[] }) {
           <li key={i} className="flex gap-2 sm:gap-3">
             <StepTile exercise={ex} />
             {ex.type === "rest" ? (
-              <BuddyAsleep className="mx-1 size-8 self-center text-rest" />
+              <Buddy move="asleep" className="mx-1 size-8 self-center text-rest" />
             ) : (
               <Buddy move={moveFor(ex.name)} className={`size-10 self-center ${TONE[ex.type]}`} />
             )}

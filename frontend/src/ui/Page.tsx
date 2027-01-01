@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { BuddyAsleep } from "./Buddy";
+import { Buddy } from "./Buddy";
 
 /** Every page starts on the logo's left edge, however wide its content is. */
 export function Page({
@@ -41,7 +41,7 @@ export function BottomBar({ children }: { children: ReactNode }) {
 export function Resting({ children }: { children: ReactNode }) {
   return (
     <div className="mt-8">
-      <BuddyAsleep className="mb-3 size-24 text-rest" />
+      <Buddy move="asleep" className="mb-3 size-24 text-rest" />
       {children}
     </div>
   );
