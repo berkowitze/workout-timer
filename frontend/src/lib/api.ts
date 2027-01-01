@@ -103,6 +103,7 @@ export const api = {
   forgotPassword: (email: string) => request<void>("POST", "/auth/password/forgot", { email }),
   resetPassword: (token: string, password: string) =>
     request<{ user: User }>("POST", "/auth/password/reset", { token, password }),
+  deleteAccount: (email: string) => request<void>("POST", "/auth/delete-account", { email }),
   logout: () => request<void>("POST", "/auth/logout"),
 
   parse: (

@@ -15,7 +15,8 @@ from errors import ApiError, json_body
 from models import User
 from ratelimit import limiter
 from services import password_reset
-from services.sessions import current_user, end_all_sessions, sign_in, sign_out
+from services.account_deletion import delete_account
+from services.sessions import current_user, end_all_sessions, require_user, sign_in, sign_out
 
 log = logging.getLogger(__name__)
 auth_bp = Blueprint("auth", __name__)
@@ -133,6 +134,19 @@ def reset_password() -> Response:
 
 @auth_bp.post("/auth/logout")
 def logout() -> ResponseReturnValue:
+    sign_out()
+    return "", 204
+
+
+@auth_bp.post("/auth/delete-account")
+@limiter.limit("10/minute")
+def delete_my_account() -> ResponseReturnValue:
+    """Typing the address confirms it. A password would not do: Google accounts have none."""
+    user = require_user()
+    typed = json_body().get("email")
+    if not isinstance(typed, str) or typed.strip().lower() != user.email:
+        raise ApiError(400, "That isn't this account's email address.", "email_mismatch")
+    delete_account(get_db(), user)
     sign_out()
     return "", 204
 
