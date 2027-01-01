@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { requireSignIn, useUser } from "../lib/auth";
 import { settingsStore, updateSettings, useSettings } from "../lib/settings";
@@ -9,14 +9,15 @@ import {
   end,
   remainingMs,
   sessionSteps,
-  stepMs,
   useSession,
   workoutMs,
 } from "../timer/session";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import { Orb } from "../ui/Orb";
 import { Ribbon } from "../ui/Ribbon";
 import { SettingsDialog } from "../ui/SettingsDialog";
+import { useSwipe } from "../ui/useSwipe";
 
 let volumeBeforeMute = 0.8;
 function toggleMute() {
@@ -45,13 +46,13 @@ export default function Run() {
   const { volume } = useSettings();
   const [leaving, setLeaving] = useState(false);
   const [settings, setSettings] = useState(false);
-  const fill = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
   const run = session?.run;
   const busy = leaving || settings;
+  const swipe = useSwipe(controls.next, controls.back);
 
-  // The engine owns the time; this only draws it. The tank moves every frame, and React
-  // re-renders only when a number on screen would change.
+  // The engine owns the time; this only shows it. The orb draws itself every frame,
+  // and React re-renders only when a number on screen would change.
   useEffect(() => {
     if (!run) return;
     let frame = 0;
@@ -59,9 +60,6 @@ export default function Run() {
     const draw = () => {
       const t = Date.now();
       const left = remainingMs(run, t);
-      const length = stepMs(run);
-      if (fill.current)
-        fill.current.style.transform = `scaleY(${left === null || !length ? 1 : left / length})`;
       const second =
         left === null
           ? Math.floor((run.base + (run.anchor ? t - run.anchor : 0)) / 1000)
@@ -116,6 +114,7 @@ export default function Run() {
     : seconds < 60
       ? `${seconds}`
       : formatClock(seconds);
+  const closing = !counted && !paused && seconds >= 1 && seconds <= 3;
   const tone = ready
     ? "ready"
     : ex.type === "timed"
@@ -126,8 +125,7 @@ export default function Run() {
 
   return (
     <div className="run fixed inset-0 flex flex-col overflow-hidden" data-tone={tone}>
-      <div ref={fill} aria-hidden className="run-fill absolute inset-0" />
-      <header className="relative flex items-center gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <header className="relative z-10 flex items-center gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <button
           className="btn-icon"
           aria-label="Stop workout"
@@ -160,100 +158,111 @@ export default function Run() {
         </button>
       </header>
 
-      {/* The whole middle is one big target, for sweaty hands. The buttons below do the same. */}
+      {/* Everything but the footer is one big target, for sweaty hands. The buttons below do
+          the same. Swiping sideways changes exercise. */}
       <div
-        className="relative flex min-h-0 flex-1 cursor-pointer flex-col items-center justify-center px-5 text-center select-none"
+        className="run-body min-h-0 flex-1 cursor-pointer text-center select-none"
         onClick={counted && !paused ? controls.next : controls.toggle}
+        {...swipe}
       >
-        <p className="min-h-7 text-xl font-semibold">
-          {paused ? "Paused" : ready ? "" : roundsText(step)}
-        </p>
-        <h1
-          className="mt-1 max-w-[22ch] text-[clamp(1.75rem,7vmin,4.5rem)] break-words"
-          aria-live="polite"
-        >
-          {ready ? "Get ready" : stepName(ex)}
-        </h1>
-        <p
-          className="num my-2"
-          style={{
-            fontSize: `min(${Math.min(62, 150 / Math.max(2, big.length))}vw, 44dvh)`,
-            opacity: paused ? 0.6 : 1,
-          }}
-          aria-label={counted ? formatAmount(ex) : `${seconds} seconds left`}
-        >
-          {big}
-        </p>
-        {counted && ex.unit && <p className="text-2xl font-bold">{ex.unit}</p>}
+        <div className="run-title relative z-10 px-5">
+          <p className="min-h-7 text-xl font-semibold">
+            {paused ? "Paused" : ready ? "" : roundsText(step)}
+          </p>
+          <h1
+            className="mx-auto mt-1 max-w-[22ch] text-[clamp(1.75rem,7vmin,4rem)] break-words"
+            aria-live="polite"
+          >
+            {ready ? "Get ready" : stepName(ex)}
+          </h1>
+        </div>
+        <div className="run-orb">
+          <Orb run={run} tone={tone}>
+            <p
+              key={closing ? seconds : "steady"}
+              className={`num ${closing ? "closing" : ""}`}
+              style={{
+                fontSize: `${Math.min(60, (big === "Max" ? 140 : 175) / big.length)}cqw`,
+                opacity: paused ? 0.6 : 1,
+              }}
+              aria-label={counted ? formatAmount(ex) : `${seconds} seconds left`}
+            >
+              {big}
+            </p>
+            {counted && ex.unit && <p className="text-[max(1.25rem,8cqw)] font-bold">{ex.unit}</p>}
+          </Orb>
+        </div>
         {!ready && ex.type !== "rest" && ex.instruction && (
-          <p className="max-h-[22dvh] max-w-prose overflow-auto text-xl whitespace-pre-line">
+          <p className="run-note relative z-10 mx-auto max-h-[16dvh] max-w-prose overflow-auto px-5 pb-2 text-xl whitespace-pre-line">
             {ex.instruction}
           </p>
         )}
-      </div>
-
-      <footer className="relative px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <p className="mb-3 min-h-14 text-center text-xl">
-          {upNext ? (
-            <>
-              Next <strong className="block font-bold">{describe(upNext)}</strong>
-            </>
-          ) : (
-            <strong>Last one</strong>
-          )}
-        </p>
-        <div className="mx-auto flex max-w-md items-center justify-center gap-2">
-          <button
-            className="ctl flex size-14 shrink-0 items-center justify-center rounded-full"
-            aria-label="Previous"
-            onClick={controls.previous}
-          >
-            <Icon name="previous" />
-          </button>
-          {counted && !paused ? (
-            <button
-              className="ctl ctl-main btn h-18 min-w-0 flex-1 px-3! text-2xl"
-              onClick={controls.next}
-            >
-              <Icon name="check" /> Done
-            </button>
-          ) : (
-            <button
-              className="ctl ctl-main btn h-18 min-w-0 flex-1 px-3! text-2xl"
-              onClick={controls.toggle}
-            >
-              <Icon name={paused ? "play" : "pause"} /> {paused ? "Resume" : "Pause"}
-            </button>
-          )}
-          {counted ? (
+        <footer
+          className="run-foot relative z-10 cursor-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p className="mb-3 min-h-14 text-center text-xl">
+            {upNext ? (
+              <>
+                Next <strong className="block font-bold">{describe(upNext)}</strong>
+              </>
+            ) : (
+              <strong>Last one</strong>
+            )}
+          </p>
+          <div className="mx-auto flex max-w-md items-center justify-center gap-2">
             <button
               className="ctl flex size-14 shrink-0 items-center justify-center rounded-full"
-              aria-label={paused ? "Skip" : "Pause"}
-              onClick={paused ? controls.next : controls.pause}
+              aria-label="Previous"
+              onClick={controls.previous}
             >
-              <Icon name={paused ? "next" : "pause"} />
+              <Icon name="previous" />
             </button>
-          ) : (
-            <>
-              {!ready && (
-                <button
-                  className="ctl flex h-14 shrink-0 items-center justify-center rounded-full px-4 font-bold"
-                  onClick={() => controls.addTime(15)}
-                >
-                  +15s
-                </button>
-              )}
+            {counted && !paused ? (
               <button
-                className="ctl flex size-14 shrink-0 items-center justify-center rounded-full"
-                aria-label="Skip"
+                className="ctl ctl-main btn h-18 min-w-0 flex-1 px-3! text-2xl"
                 onClick={controls.next}
               >
-                <Icon name="next" />
+                <Icon name="check" /> Done
               </button>
-            </>
-          )}
-        </div>
-      </footer>
+            ) : (
+              <button
+                className="ctl ctl-main btn h-18 min-w-0 flex-1 px-3! text-2xl"
+                onClick={controls.toggle}
+              >
+                <Icon name={paused ? "play" : "pause"} /> {paused ? "Resume" : "Pause"}
+              </button>
+            )}
+            {counted ? (
+              <button
+                className="ctl flex size-14 shrink-0 items-center justify-center rounded-full"
+                aria-label={paused ? "Skip" : "Pause"}
+                onClick={paused ? controls.next : controls.pause}
+              >
+                <Icon name={paused ? "next" : "pause"} />
+              </button>
+            ) : (
+              <>
+                {!ready && (
+                  <button
+                    className="ctl flex h-14 shrink-0 items-center justify-center rounded-full px-4 font-bold"
+                    onClick={() => controls.addTime(15)}
+                  >
+                    +15s
+                  </button>
+                )}
+                <button
+                  className="ctl flex size-14 shrink-0 items-center justify-center rounded-full"
+                  aria-label="Skip"
+                  onClick={controls.next}
+                >
+                  <Icon name="next" />
+                </button>
+              </>
+            )}
+          </div>
+        </footer>
+      </div>
 
       {leaving && (
         <Dialog title="Stop this workout?" onClose={() => setLeaving(false)}>

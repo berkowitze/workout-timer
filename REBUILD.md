@@ -14,7 +14,7 @@ Each can be removed without affecting the others.
 | Guest runs carry over | Runs done signed out move into the account on sign-in. | `backend/routes/attempts.py` |
 | Spoken cues | Optional. Says the next exercise out loud. Off by default. | `frontend/src/timer/speech.ts` |
 | Sound settings | Volume, test sound, vibration, get-ready length, play in silent mode (iPhone). | `frontend/src/ui/SettingsDialog.tsx` |
-| Timer controls | Previous, +15s, and the whole screen as a pause or done button. Keyboard: space, arrows, enter, M, escape. | `frontend/src/pages/Run.tsx` |
+| Timer controls | Previous, +15s, and the whole screen as a pause or done button, swipe left or right to change exercise. Keyboard: space, arrows, enter, M, escape. | `frontend/src/pages/Run.tsx` |
 | Resume after reload | A closed or reloaded tab comes back paused where it was. | `frontend/src/timer/session.ts` |
 | Undo | For every edit, including AI changes. | `frontend/src/lib/draft.ts` |
 | Start over | Back to the first screen with your original text, and a link back to the workout you left. | `frontend/src/pages/Create.tsx` |

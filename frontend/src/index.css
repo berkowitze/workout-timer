@@ -143,6 +143,8 @@
 .run {
   --fill: #2340e8;
   --drained: #101f80;
+  --light: #5a70ee;
+  --well: #0a1457;
   --on: #ffffff;
   background: var(--drained);
   color: var(--on);
@@ -150,14 +152,20 @@
 .run[data-tone="rest"] {
   --fill: #0a7a5b;
   --drained: #053b2c;
+  --light: #3f957e;
+  --well: #03271d;
 }
 .run[data-tone="reps"] {
   --fill: #c93a14;
   --drained: #6b1b06;
+  --light: #d9684a;
+  --well: #481002;
 }
 .run[data-tone="ready"] {
   --fill: #ffc21a;
   --drained: #ffe7a3;
+  --light: #ffd566;
+  --well: #fff6dc;
   --on: #101b3b;
 }
 .run[data-tone="done"] {
@@ -167,10 +175,58 @@
 .run :focus-visible {
   outline-color: var(--on);
 }
-.run-fill {
-  background: var(--fill);
-  transform-origin: bottom;
-  will-change: transform;
+.run-body {
+  display: grid;
+  touch-action: pan-y; /* sideways is ours: it changes exercise */
+  grid-template: "title" auto "orb" minmax(0, 1fr) "note" auto "foot" auto / minmax(0, 1fr);
+}
+.run-title {
+  grid-area: title;
+}
+.run-note {
+  grid-area: note;
+}
+.run-title,
+.run-note,
+.run-orb {
+  transform: translateX(var(--drag, 0));
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.run-body[data-dragging] > * {
+  transition: none;
+}
+.run-foot {
+  grid-area: foot;
+}
+.run-orb {
+  grid-area: orb;
+  display: grid;
+  place-items: center;
+  margin: 1.25rem;
+  container-type: size;
+}
+/* A phone on its side: the circle takes the full height, and the words go next to it. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .run-body {
+    grid-template:
+      "orb title" auto "orb note" minmax(0, 1fr) "orb foot" auto / minmax(0, 1fr)
+      minmax(0, 1fr);
+  }
+}
+.orb {
+  position: relative;
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
+  container-type: size;
+}
+/* 3, 2, 1: lands with the beep. */
+.closing {
+  animation: closing 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes closing {
+  from {
+    transform: scale(1.22);
+  }
 }
 .run .ctl {
   background: color-mix(in srgb, var(--on) 16%, transparent);

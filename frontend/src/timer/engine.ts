@@ -114,6 +114,12 @@ export function previous(steps: Step[], run: Run, now: number): Run {
   return enter(steps, run, index, now);
 }
 
+/** Go back one step however far into this one you are, or restart the first. */
+export function back(steps: Step[], run: Run, now: number): Run {
+  if (run.status === "done") return run;
+  return enter(steps, run, run.index > 0 ? run.index - 1 : run.index, now);
+}
+
 export function addTime(steps: Step[], run: Run, ms: number): Run {
   return run.index >= 0 && stepLength(steps, run) !== null
     ? { ...run, extra: run.extra + ms }
