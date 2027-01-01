@@ -12,13 +12,14 @@ test("longer steps use bigger blocks, never more than 60", () => {
     expect(length / blockSeconds(length)).toBeLessThanOrEqual(60);
 });
 
-test("the tank looks full at the start, then tells the truth, and never rises", () => {
+test("the tank starts full, shows progress within two seconds, and never rises", () => {
   for (const length of [5_000, 20_000, 45_000, 600_000]) {
-    expect(tankLevel(length * 0.9, length)).toBeGreaterThan(0.89);
-    expect(tankLevel(length - Math.min(1000, length * 0.1), length)).toBe(1);
-    expect(tankLevel(length / 2, length)).toBeCloseTo(0.5);
+    expect(tankLevel(length, length)).toBeGreaterThan(1);
+    expect(tankLevel(length - Math.min(500, length * 0.1), length)).toBeGreaterThan(1);
+    expect(tankLevel(length - 1500, length)).toBeLessThan(0.97);
+    expect(tankLevel(length / 2, length)).toBeCloseTo(0.5, 1);
     expect(tankLevel(0, length)).toBe(0);
-    let last = 1;
+    let last = Infinity;
     for (let left = length; left >= 0; left -= length / 500) {
       const level = tankLevel(left, length);
       expect(level).toBeLessThanOrEqual(last + 1e-9);

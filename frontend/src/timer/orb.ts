@@ -27,16 +27,20 @@ export function blockSeconds(length: number): number {
   return UNITS.find((u) => length / u <= 60) ?? length / 60;
 }
 
+const BRIM = 1.02; // just over the top, so that full has no gap
+const HEADROOM = 0.95; // and just under it from then on, so that progress shows
+
 /**
- * How full the tank looks, 0 to 1. A small lie: it stays at the brim while it is being
- * poured, then catches up with the real time over the next few seconds. Otherwise time
- * spent filling means nobody ever sees it full. The ring and the number never do this.
+ * How high to draw the liquid, where 1 is the top. A small lie: it is at the brim while
+ * it is being poured, then from about a second in it drops to (just under) the real level.
+ * Otherwise time spent filling means nobody ever sees it full, and on a long step nobody
+ * sees it move. The ring and the number never do this.
  */
 export function tankLevel(left: number, length: number): number {
-  const hold = Math.min(1500, length * 0.12);
-  const catchUp = Math.min(5000, length * 0.35);
-  const t = Math.min(1, Math.max(0, (length - left - hold) / catchUp));
-  return 1 - (1 - left / length) * t * t * (3 - 2 * t);
+  const hold = Math.min(350, length * 0.07);
+  const drop = Math.min(1200, length * 0.25);
+  const t = Math.min(1, Math.max(0, (length - left - hold) / drop));
+  return BRIM + ((left / length) * HEADROOM - BRIM) * t * t * (3 - 2 * t);
 }
 
 interface Bubble {
@@ -205,8 +209,8 @@ export function createOrb(canvas: HTMLCanvasElement) {
     ctx.fillStyle = colours.well;
     ctx.fill();
     ctx.clip();
-    // Slightly over the top when full, and no waves there, so that full has no gap.
-    const surface = tank - 2 * tank * level * 1.02;
+    const surface = tank - 2 * tank * level;
+    // No waves at the brim, where they would open a gap.
     const room = Math.min(1, Math.max(0, (1 - level) / 0.1));
     const swell = calm
       ? 0
