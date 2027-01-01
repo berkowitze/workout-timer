@@ -14,15 +14,17 @@ from routes.admin import admin_bp
 from routes.ai import ai_bp
 from routes.attempts import attempts_bp
 from routes.auth import auth_bp, oauth
+from routes.client_errors import client_errors_bp
 from routes.exercises import exercises_bp
 from routes.workouts import workouts_bp
-from services import previews, sessions
+from services import alerts, previews, sessions
 
 FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
 
 def create_app() -> Flask:
     logging.basicConfig(level=logging.INFO)
+    alerts.init_app()
     # static_folder=None: Flask's own static route would answer deep links with a 404
     # before the single-page fallback below got a look in.
     app = Flask(__name__, static_folder=None)
@@ -36,7 +38,7 @@ def create_app() -> Flask:
         module.init_app(app)
     limiter.init_app(app)
     oauth.init_app(app)
-    for bp in (auth_bp, workouts_bp, ai_bp, attempts_bp, admin_bp, exercises_bp):
+    for bp in (auth_bp, workouts_bp, ai_bp, attempts_bp, admin_bp, exercises_bp, client_errors_bp):
         app.register_blueprint(bp, url_prefix="/api")
 
     @app.get("/api/health")

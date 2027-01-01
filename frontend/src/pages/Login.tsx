@@ -21,6 +21,7 @@ export default function Login() {
         </p>
       )}
       <AuthForm
+        startForgot={params.has("forgot")}
         next="/"
         onDone={() => void navigate("/", { replace: true })}
         onMode={setCreating}

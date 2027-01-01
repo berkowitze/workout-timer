@@ -1,5 +1,6 @@
 """Tests run against a real Postgres database, created on demand and wiped per test."""
 
+import hashlib
 import os
 import uuid
 from collections.abc import Callable, Iterator
@@ -10,7 +11,9 @@ import bcrypt
 import pytest
 from sqlalchemy import create_engine, text
 
-TEST_DB = "workout_timer_test"
+# Named after this checkout's path, so worktrees can run their tests at the same time.
+_CHECKOUT = hashlib.sha256(str(Path(__file__).resolve()).encode()).hexdigest()[:8]
+TEST_DB = os.getenv("TEST_DB") or f"workout_timer_test_{_CHECKOUT}"
 _ADMIN_URL = os.getenv("TEST_ADMIN_URL", "postgresql+psycopg2://localhost:5432/postgres")
 os.environ["DATABASE_URL"] = _ADMIN_URL.rsplit("/", 1)[0] + f"/{TEST_DB}"
 os.environ["FRONTEND_URL"] = ""
@@ -20,6 +23,7 @@ for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "CEREBRAS_API
     os.environ[key] = "test"
 os.environ["GOOGLE_CLIENT_ID"] = os.environ["GOOGLE_CLIENT_SECRET"] = "test"
 os.environ["GOOGLE_REDIRECT_URI"] = ""
+os.environ["RESEND_API_KEY"] = os.environ["ALERT_EMAIL"] = os.environ["MAIL_FROM"] = ""
 
 # Real hashing is slow on purpose, which only wastes time here.
 _gensalt = bcrypt.gensalt
@@ -38,8 +42,14 @@ def _database() -> Iterator[None]:
     backend = Path(__file__).parent.parent
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "migrations"))
+    config.config_file_name = None  # or alembic replaces this process's logging setup
     command.upgrade(config, "head")
     yield
+    from db import engine
+
+    engine.dispose()
+    with admin.connect() as c:
+        c.execute(text(f"DROP DATABASE {TEST_DB} WITH (FORCE)"))
 
 
 @pytest.fixture(autouse=True)
@@ -47,9 +57,11 @@ def _clean(_database: None) -> Iterator[None]:
     from db import engine
     from models import Base
     from ratelimit import limiter
+    from services import alerts
 
     yield
     limiter.reset()
+    alerts.reset()
     with engine.begin() as c:
         c.execute(text("TRUNCATE " + ", ".join(Base.metadata.tables) + " CASCADE"))
 

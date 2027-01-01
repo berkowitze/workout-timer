@@ -5,6 +5,7 @@ import Create from "./pages/Create";
 import History from "./pages/History";
 import Library from "./pages/Library";
 import Login from "./pages/Login";
+import ResetPassword from "./pages/ResetPassword";
 import Run from "./pages/Run";
 import WorkoutPage from "./pages/Workout";
 import { controls, getSession, useSession } from "./timer/session";
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/w/:id" element={<WorkoutPage />} />
             <Route path="/history" element={<History />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="*" element={<Missing />} />
           </Routes>

@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from config import DATABASE_URL
 
-# pre_ping + recycle: Railway drops idle connections.
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
+# pre_ping + recycle: Railway drops idle connections. hide_parameters: what people typed
+# stays out of the logs.
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300, hide_parameters=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 

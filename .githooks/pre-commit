@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Checks formatting and lint of the files being committed. `make setup` turns it on.
+# To commit anyway: git commit --no-verify
+set -uo pipefail
+. scripts/lib.sh
+
+python=()
+frontend=()
+while IFS= read -r -d '' file; do
+  case $file in
+    backend/*.py) python+=("${file#backend/}") ;;
+    frontend/src/* | frontend/*.ts | frontend/*.tsx) frontend+=("${file#frontend/}") ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+[ $((${#python[@]} + ${#frontend[@]})) -gt 0 ] || exit 0
+
+[ ${#python[@]} -eq 0 ] || need_backend
+[ ${#frontend[@]} -eq 0 ] || need_frontend
+
+# Look at what is staged, which can differ from the files on disk.
+root=$PWD
+staged=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$staged"' EXIT
+git checkout-index --all --prefix="$staged/"
+
+status=0
+if [ ${#python[@]} -gt 0 ]; then
+  cd "$staged/backend" || exit
+  "$root/backend/venv/bin/black" --check --quiet --diff "${python[@]}" || status=1
+  "$root/backend/venv/bin/ruff" check --quiet --no-cache "${python[@]}" || status=1
+fi
+if [ ${#frontend[@]} -gt 0 ]; then
+  ln -s "$root/frontend/node_modules" "$staged/frontend/node_modules"
+  cd "$staged/frontend" || exit
+  src=()
+  code=()
+  for file in "${frontend[@]}"; do
+    case $file in src/*) src+=("$file") ;; esac
+    case $file in *.ts | *.tsx) code+=("$file") ;; esac
+  done
+  if [ ${#src[@]} -gt 0 ]; then
+    node_modules/.bin/prettier --check --ignore-unknown --log-level warn "${src[@]}" || status=1
+  fi
+  if [ ${#code[@]} -gt 0 ]; then
+    node_modules/.bin/eslint "${code[@]}" || status=1
+  fi
+fi
+
+[ $status -eq 0 ] || echo "Not committed. Run make fix, stage the result and commit again." >&2
+exit $status

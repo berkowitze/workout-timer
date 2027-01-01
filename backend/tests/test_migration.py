@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import create_engine, text
 
 from scripts.seed_exercises import SEED_EXERCISES
-from tests.conftest import _ADMIN_URL
+from tests.conftest import _ADMIN_URL, TEST_DB
 
 OLD = "a6ae33e9a0a4"
 
@@ -16,7 +16,7 @@ def test_upgrade_carries_existing_data_over(monkeypatch: Any) -> None:
     from alembic import command
     from alembic.config import Config
 
-    name = "workout_timer_migration_test"
+    name = f"{TEST_DB}_migration"
     url = _ADMIN_URL.rsplit("/", 1)[0] + f"/{name}"
     admin = create_engine(_ADMIN_URL, isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
@@ -25,6 +25,7 @@ def test_upgrade_carries_existing_data_over(monkeypatch: Any) -> None:
     backend = Path(__file__).parent.parent
     config = Config(str(backend / "alembic.ini"))
     config.set_main_option("script_location", str(backend / "migrations"))
+    config.config_file_name = None  # or alembic replaces this process's logging setup
     import config as app_config
 
     monkeypatch.setattr(app_config, "DATABASE_URL", url)

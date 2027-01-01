@@ -50,3 +50,20 @@ AI_DAILY_BUDGET = int(_limit("AI_DAILY_BUDGET_USD", 5) * 1_000_000)  # millionth
 AI_USER_DAILY = int(_limit("AI_USER_DAILY", 100))
 AI_GUEST_TRIES = int(_limit("AI_GUEST_TRIES", 3))  # in total, not per day
 AI_GUEST_IP_DAILY = int(_limit("AI_GUEST_IP_DAILY", 15))
+
+# Email. Without a key nothing is sent, and alerts are only logged.
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+# An address on a domain verified in Resend. Password reset stays off without it, because
+# Resend's shared test address, used instead, only reaches the Resend account's own inbox.
+MAIL_FROM = os.getenv("MAIL_FROM", "")
+ALERT_EMAIL = os.getenv("ALERT_EMAIL", "")
+
+
+def _site_url() -> str:
+    """Where links in emails point."""
+    domain = os.getenv("RAILWAY_PUBLIC_DOMAIN")  # set by Railway itself
+    url = os.getenv("SITE_URL") or FRONTEND_URL or (f"https://{domain}" if domain else "")
+    return url.rstrip("/")
+
+
+SITE_URL = _site_url()
