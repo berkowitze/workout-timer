@@ -61,7 +61,7 @@ export function Menu({
         <div
           role="menu"
           aria-label={label}
-          className="absolute right-0 z-30 mt-1 min-w-48 rounded-xl bg-sheet p-1.5 shadow-[0_6px_24px_rgb(16_27_59/0.25)]"
+          className="absolute right-0 z-30 mt-1 min-w-48 rounded-xl bg-sheet p-1.5 text-ink shadow-[0_6px_24px_rgb(16_27_59/0.25)]"
         >
           {items.map((item) => (
             <button

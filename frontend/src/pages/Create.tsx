@@ -285,7 +285,7 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
       )}
       <h1 className="display text-6xl sm:text-7xl">What's the workout?</h1>
       {/* Kept clear of Buddy, who stands below on the right. */}
-      <p className="mt-3 pr-20 text-lg text-soft">
+      <p className="mt-3 pr-20 text-lg text-pretty text-soft">
         Paste it, type it, or just say what you want. You'll get a timer you can run.
       </p>
       <form
@@ -311,7 +311,7 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
             <textarea
               ref={box}
               aria-label="Workout"
-              className="block min-h-36 w-full resize-y bg-transparent px-4 py-3 text-lg focus:outline-none"
+              className="block field-sizing-content max-h-[60dvh] min-h-36 w-full resize-none bg-transparent px-4 py-3 text-lg focus:outline-none"
               placeholder={"3 rounds\n20 air squats\n45s plank\n1 min rest"}
               maxLength={8000}
               value={text}

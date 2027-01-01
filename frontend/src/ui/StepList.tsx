@@ -11,7 +11,7 @@ export function StepList({ exercises }: { exercises: Exercise[] }) {
     <ul className="flex flex-col gap-[3px]">
       {exercises.map((ex, i) =>
         ex.type === "loop" ? (
-          <li key={i}>
+          <li key={i} className="not-first:pt-2">
             <p className="flex min-h-9 items-center gap-2 font-bold">
               <span className="num flex min-h-9 min-w-14 items-center justify-center rounded-[4px] rounded-bl-none bg-ink px-3 text-3xl text-board">
                 {ex.rounds}
@@ -27,7 +27,7 @@ export function StepList({ exercises }: { exercises: Exercise[] }) {
           <li key={i} className="flex gap-2 sm:gap-3">
             <StepTile exercise={ex} />
             {ex.type === "rest" ? (
-              <BuddyAsleep className="size-8 self-center text-rest" />
+              <BuddyAsleep className="mx-1 size-8 self-center text-rest" />
             ) : (
               <Buddy move={moveFor(ex.name)} className={`size-10 self-center ${TONE[ex.type]}`} />
             )}

@@ -208,7 +208,8 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
         transition,
         paddingLeft: depth * INDENT,
       }}
-      className={`group relative ${isDragging ? "z-10 opacity-90" : ""}`}
+      // Rounds start a little apart, or two sets of them read as one.
+      className={`group relative ${node.type === "loop" ? "not-first:pt-2" : ""} ${isDragging ? "z-10 opacity-90" : ""}`}
     >
       {Array.from({ length: depth }, (_, i) => (
         <span
@@ -230,7 +231,7 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
           >
             <StepTile exercise={node} />
             {node.type === "rest" ? (
-              <BuddyAsleep className="size-8 self-center text-rest" />
+              <BuddyAsleep className="mx-1 size-8 self-center text-rest" />
             ) : (
               <Buddy
                 move={moveFor(node.name, match?.name)}
