@@ -143,7 +143,7 @@ def _with_tags(
 
 
 WIDTH, HEIGHT, MARGIN = 1200, 630, 72
-BOARD, INK, SOFT = "#eef2f6", "#101b3b", "#55607d"
+BOARD, INK, SOFT = "#ffffff", "#000000", "#5e5e5e"
 TONE = {"timed": "#2340e8", "rest": "#0a7a5b", "numeric": "#c93a14"}
 
 

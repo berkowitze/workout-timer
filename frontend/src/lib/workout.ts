@@ -121,11 +121,20 @@ const SHORT_UNITS: Record<string, string> = {
   kilometer: "km",
 };
 
+const shortUnit = (unit: string) => SHORT_UNITS[unit.toLowerCase()] ?? unit;
+
 export function formatAmount(ex: Leaf): string {
   if (ex.type !== "numeric") return formatSeconds(ex.duration);
   if (ex.count === undefined) return "max";
   if (!ex.unit) return `${ex.count}`;
-  return `${ex.count} ${SHORT_UNITS[ex.unit.toLowerCase()] ?? ex.unit}`;
+  return `${ex.count} ${shortUnit(ex.unit)}`;
+}
+
+/** The amount for a small block, and the unit to write beside it if it is too long to fit. */
+export function splitAmount(ex: Leaf): { amount: string; unit?: string } {
+  if (ex.type !== "numeric" || !ex.unit) return { amount: formatAmount(ex) };
+  if (ex.count !== undefined && shortUnit(ex.unit).length <= 3) return { amount: formatAmount(ex) };
+  return { amount: `${ex.count ?? "max"}`, unit: ex.unit };
 }
 
 export function stepName(ex: Leaf): string {
@@ -142,4 +151,29 @@ export function toText(exercises: Exercise[], indent = ""): string {
       return `${indent}${formatAmount(ex)} ${stepName(ex).toLowerCase()}${note}`;
     })
     .join("\n");
+}
+
+/** What is in a workout: "Squats, push-ups, plank and 2 more". */
+export function summary(exercises: Exercise[]): string {
+  const names = new Map<string, string>();
+  const walk = (list: Exercise[]) => {
+    for (const ex of list) {
+      if (ex.type === "loop") walk(ex.exercises);
+      else if (ex.type !== "rest") {
+        const name = ex.name.trim();
+        const key = name.toLowerCase();
+        if (name && !names.has(key)) names.set(key, name);
+      }
+    }
+  };
+  walk(exercises);
+  const all = [...names.values()].map((name, i) =>
+    i === 0
+      ? name.charAt(0).toUpperCase() + name.slice(1)
+      : // Leave "KB" and "RDL" alone.
+        name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
+  );
+  if (all.length > 3) return `${all.slice(0, 3).join(", ")} and ${all.length - 3} more`;
+  const last = all.pop() ?? "";
+  return all.length ? `${all.join(", ")} and ${last}` : last;
 }

@@ -63,7 +63,7 @@ export function ShareDialog({
         <label className="mt-5 flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
-            className="size-5 shrink-0 accent-work"
+            role="switch"
             checked={workout.visibility === "public"}
             disabled={busy}
             onChange={(e) => void list(e.target.checked)}

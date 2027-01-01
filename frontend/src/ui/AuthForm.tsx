@@ -6,10 +6,13 @@ import { Dialog } from "./Dialog";
 export function AuthForm({
   onDone,
   next,
+  onMode,
   startForgot = false,
 }: {
   onDone: () => void;
   next?: string;
+  /** For a page whose title follows the form. */
+  onMode?: (creating: boolean) => void;
   startForgot?: boolean;
 }) {
   const [forgot, setForgot] = useState(startForgot);
@@ -19,6 +22,10 @@ export function AuthForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const creating = mode === "register";
+  const switchTo = (next: "login" | "register") => {
+    setMode(next);
+    onMode?.(next === "register");
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +36,7 @@ export function AuthForm({
       onDone();
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
-      if (err.code === "email_taken") setMode("login");
+      if (err.code === "email_taken") switchTo("login");
       setError(err.message);
       setBusy(false);
     }
@@ -39,11 +46,7 @@ export function AuthForm({
     return <ForgotPassword email={email} setEmail={setEmail} onBack={() => setForgot(false)} />;
   return (
     <div>
-      <button
-        type="button"
-        className="btn btn-line w-full bg-sheet"
-        onClick={() => goToGoogle(next)}
-      >
+      <button type="button" className="btn btn-line w-full" onClick={() => goToGoogle(next)}>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
           <path
             fill="#4285F4"
@@ -62,7 +65,7 @@ export function AuthForm({
         Continue with Google
       </button>
       <p className="my-4 text-center text-soft">or use your email</p>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} className="space-y-5">
         <label className="block">
           <span className="mb-1 block font-semibold">Email</span>
           <input
@@ -118,7 +121,7 @@ export function AuthForm({
           type="button"
           className="link min-h-11 font-bold"
           onClick={() => {
-            setMode(creating ? "login" : "register");
+            switchTo(creating ? "login" : "register");
             setError("");
           }}
         >
@@ -166,7 +169,7 @@ function ForgotPassword({
           see it, check your spam folder.
         </p>
       ) : (
-        <form onSubmit={submit} className="space-y-3">
+        <form onSubmit={submit} className="space-y-5">
           <p>Enter your email and we'll send you a link to set a new password.</p>
           <label className="block">
             <span className="mb-1 block font-semibold">Email</span>

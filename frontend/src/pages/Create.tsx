@@ -24,17 +24,20 @@ import {
   undo,
   useCanUndo,
   useDraft,
-  usePreviousDraft,
 } from "../lib/draft";
 import { guestId } from "../lib/id";
+import { lastMove, moveFor } from "../lib/moves";
 import { TEMPLATES } from "../lib/templates";
-import { expand, formatTotal, toText, type Exercise } from "../lib/workout";
+import { expand, toText, type Exercise } from "../lib/workout";
 import { begin } from "../timer/session";
+import { Buddy, BuddyAsleep } from "../ui/Buddy";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
+import { BottomBar, Page } from "../ui/Page";
 import { Ribbon } from "../ui/Ribbon";
 import { copy, ShareDialog } from "../ui/Share";
 import { toast } from "../ui/toast";
+import { Total, Totals } from "../ui/Totals";
 
 // Only ever set by a full page load, which is what returning from Google is.
 let resume = takePending();
@@ -78,7 +81,6 @@ function useParser() {
         name: result.name || draft.name || "Workout",
         nodes: withIds(result.exercises),
         sessionId: result.session_id,
-        ...(editing ? {} : { prompt: text }),
       });
       return true;
     } catch (e) {
@@ -99,16 +101,24 @@ function useParser() {
     setPending(null);
     return parse(text);
   };
-  return { parse, busy, error, cancel: () => abort.current?.abort() };
+  const cancel = () => abort.current?.abort();
+  const reset = () => {
+    cancel();
+    setError("");
+  };
+  return { parse, busy, error, cancel, reset };
 }
 
-/** What someone without an account can still do. Nothing once signed in. */
-function GuestTries() {
+/**
+ * What someone without an account can still do. Nothing once signed in, and someone already
+ * editing only needs to hear it once there is a number.
+ */
+function GuestTries({ editing = false, className }: { editing?: boolean; className: string }) {
   const user = useUser();
   const left = useGuestTries();
-  if (user) return null;
+  if (user || (editing && left === null)) return null;
   return (
-    <p className="mt-2 text-soft">
+    <p className={`text-soft ${className}`}>
       {left === null
         ? "No account needed to try it."
         : left > 0
@@ -121,14 +131,14 @@ function GuestTries() {
 function Working({ label, onCancel }: { label: string; onCancel: () => void }) {
   return (
     <div role="status" className="mt-4">
-      <div className="working flex h-2.5 gap-0.5 overflow-hidden rounded-[3px]">
+      <div className="working flex h-2.5 gap-0.5 overflow-hidden rounded-[4px]">
         {[3, 1, 3, 1, 3, 2].map((w, i) => (
           <span
             key={i}
             style={{
               flex: w,
               animationDelay: `${i * 90}ms`,
-              background: i % 2 ? "var(--rest)" : "var(--work)",
+              background: i % 2 ? "var(--rest-fill)" : "var(--work-fill)",
             }}
           />
         ))}
@@ -214,8 +224,8 @@ export default function Create() {
           onSubmit={() => void submit()}
           onSave={(share) => void save(share)}
           onStartOver={() => {
-            parser.cancel();
-            setText(draft.prompt ?? "");
+            parser.reset();
+            setText("");
             clearDraft();
             window.scrollTo({ top: 0 });
           }}
@@ -242,91 +252,123 @@ const submitOnEnter = (onSubmit: () => void) => (e: React.KeyboardEvent) => {
   }
 };
 
+function Back({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      className="-ml-1.5 flex min-h-11 max-w-full items-center gap-0.5 font-semibold text-soft hover:text-ink"
+      onClick={onClick}
+    >
+      <Icon name="back" size={20} />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
 function Blank({ text, setText, parser, onSubmit }: AskProps) {
-  const previous = usePreviousDraft();
+  const box = useRef<HTMLTextAreaElement>(null);
 
   // Whatever is in the box describes some other workout, so it must not follow this one
-  // into the change box. Starting over brings it back.
+  // into the change box.
   const openTimer = (name: string, exercises: Exercise[]) => {
-    openInEditor(name, exercises, undefined, text);
+    openInEditor(name, exercises);
     setText("");
   };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-8 pb-16 sm:pt-16">
-      {previous && previous.nodes.length > 0 && !parser.busy && (
-        <button
-          className="link mb-4 min-h-11 max-w-full truncate font-semibold"
-          onClick={() => {
-            setText("");
-            undo();
-          }}
-        >
-          Back to {previous.name || "your workout"}
-        </button>
-      )}
-      <h1 className="text-4xl sm:text-5xl">What's the workout?</h1>
-      <p className="mt-3 text-lg text-soft">
+    <Page>
+      <h1 className="display text-6xl sm:text-7xl">What's the workout?</h1>
+      <p className="mt-3 text-lg text-pretty text-soft">
         Paste it, type it, or just say what you want. You'll get a timer you can run.
       </p>
       <form
-        className="mt-6"
+        className="mt-8"
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit();
+          if (text.trim()) onSubmit();
+          else box.current?.focus();
         }}
       >
-        <textarea
-          aria-label="Workout"
-          className="field min-h-36 resize-y px-4 py-3 text-lg"
-          placeholder={"3 rounds\n20 air squats\n45s plank\n1 min rest"}
-          maxLength={8000}
-          value={text}
-          disabled={parser.busy}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={submitOnEnter(onSubmit)}
-        />
+        <div className="relative">
+          <textarea
+            ref={box}
+            aria-label="Workout"
+            className="block field-sizing-content max-h-[60dvh] min-h-44 w-full resize-none pr-20 pb-4 text-2xl leading-snug font-semibold shadow-[inset_0_-4px_0_var(--ink)] placeholder:font-normal focus:shadow-[inset_0_-4px_0_var(--work)] focus:outline-none sm:pr-24"
+            placeholder={"3 rounds\n20 air squats\n45s plank\n1 min rest"}
+            maxLength={8000}
+            value={text}
+            disabled={parser.busy}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={submitOnEnter(onSubmit)}
+          />
+          {/* He stands on the line. The drawing ends a little below his feet. */}
+          {!parser.busy && (
+            <div aria-hidden className="pointer-events-none absolute right-0 bottom-0 -mb-0.5">
+              {text.trim() ? (
+                <Buddy move={lastMove(text)} className="block size-16 text-work sm:size-20" />
+              ) : (
+                <BuddyAsleep className="block size-16 text-rest sm:size-20" />
+              )}
+            </div>
+          )}
+        </div>
+        {!parser.busy && (
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <button className="btn btn-main text-lg">Build workout</button>
+            <GuestTries className="text-base" />
+          </div>
+        )}
         {parser.error && (
           <p role="alert" className="mt-2 font-semibold text-danger">
             {parser.error}
           </p>
         )}
-        {parser.busy ? (
-          <Working label="Building your workout" onCancel={parser.cancel} />
-        ) : (
-          <button className="btn btn-main mt-3 w-full text-lg sm:w-auto" disabled={!text.trim()}>
-            Build workout
-          </button>
-        )}
-        {!parser.busy && <GuestTries />}
+        {parser.busy && <Working label="Building your workout" onCancel={parser.cancel} />}
       </form>
       {!parser.busy && (
         <>
-          <h2 className="mt-10 text-xl">Try one of these</h2>
-          <ul className="mt-2">
-            {EXAMPLES.map((example) => (
-              <li key={example}>
-                <button className="link min-h-11 py-1 text-left" onClick={() => setText(example)}>
-                  {example}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <h2 className="mt-8 text-xl">Or start from a timer</h2>
-          <ul className="mt-3 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          {!text && (
+            <>
+              <p className="mt-5 text-soft">For example</p>
+              <ul className="divide-y divide-line">
+                {EXAMPLES.map((example) => (
+                  <li key={example}>
+                    <button
+                      className="-mx-2 block min-h-11 w-[calc(100%+1rem)] rounded-[4px] px-2 py-2 text-left hover:bg-ink/5"
+                      onClick={() => {
+                        setText(example);
+                        box.current?.focus();
+                      }}
+                    >
+                      {example}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h2 className="mt-10 text-xl">Ready-made timers</h2>
+          <ul className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
             {TEMPLATES.map((t) => {
               const steps = expand(t.exercises);
+              const first = steps[0].exercise;
               return (
                 <li key={t.name}>
                   <button
-                    className="group w-full text-left"
+                    className="group flex w-full items-start gap-3 text-left"
                     onClick={() => openTimer(t.name, t.exercises)}
                   >
-                    <span className="flex items-baseline justify-between gap-3 pb-1.5">
-                      <span className="text-lg font-bold group-hover:underline">{t.name}</span>
-                      <span className="text-soft">{formatTotal(steps)}</span>
+                    <Buddy
+                      move={moveFor(first.type === "rest" ? "" : first.name)}
+                      className={`size-10 ${first.type === "numeric" ? "text-reps" : "text-work"}`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="text-lg font-bold group-hover:underline">{t.name}</span>
+                        <Total steps={steps} className="text-2xl" />
+                      </span>
+                      <span className="mb-1.5 block text-base text-soft">{t.about}</span>
+                      <Ribbon steps={steps} height={14} />
                     </span>
-                    <Ribbon steps={steps} height={14} />
                   </button>
                 </li>
               );
@@ -340,7 +382,7 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
           </button>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -369,29 +411,27 @@ function Board({
   };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-2 pb-36">
-      <button className="link min-h-11 font-semibold" onClick={onStartOver}>
-        Start over
-      </button>
+    <Page className="pb-36">
+      <Back label="Start over" onClick={onStartOver} />
       <div className="flex items-center gap-1">
         <input
           aria-label="Workout name"
-          className="min-w-0 flex-1 rounded-lg bg-transparent py-1 text-3xl font-extrabold tracking-tight focus:outline-none focus-visible:outline-none focus:shadow-[0_3px_0_var(--work)]"
+          className="display min-w-0 flex-1 bg-transparent py-1 text-4xl sm:text-5xl focus:outline-none focus-visible:outline-none focus:shadow-[0_3px_0_var(--work)]"
           value={draft.name}
           placeholder="Name this workout"
           maxLength={255}
           onChange={(e) => editDraft({ name: e.target.value }, "title")}
         />
-        <button
-          className="btn-icon"
-          aria-label="Undo"
-          disabled={!canUndo}
-          style={{ opacity: canUndo ? 1 : 0.35 }}
-          onClick={undo}
-        >
-          <Icon name="undo" />
-        </button>
+        {/* Holds the space, so nothing moves when there is first something to undo. */}
+        <div className="w-11 shrink-0">
+          {canUndo && (
+            <button className="btn-icon" aria-label="Undo" onClick={undo}>
+              <Icon name="undo" />
+            </button>
+          )}
+        </div>
         <Menu
+          buttonClass="-mr-3"
           label="Workout options"
           items={[
             { label: "Share", onSelect: () => onSave(true) },
@@ -402,11 +442,13 @@ function Board({
           ]}
         />
       </div>
-      <p className="mt-1 mb-2 text-soft">
-        {steps.length > 0
-          ? `${formatTotal(steps)}, ${steps.length} ${steps.length === 1 ? "step" : "steps"}`
-          : "Add an exercise to get going"}
-      </p>
+      <div className="mt-1 mb-2">
+        {steps.length > 0 ? (
+          <Totals steps={steps} />
+        ) : (
+          <p className="text-soft">Add an exercise to get going</p>
+        )}
+      </div>
       <Ribbon steps={steps} height={18} />
 
       <form
@@ -419,21 +461,23 @@ function Board({
         {parser.busy ? (
           <Working label="Changing your workout" onCancel={parser.cancel} />
         ) : (
-          <div className="flex gap-2">
+          <div className="relative">
             <input
               aria-label="Describe a change"
-              className="field flex-1"
-              placeholder="Add a warm-up"
+              className={`field min-h-13! text-xl font-semibold placeholder:font-normal ${text.trim() ? "pr-28" : ""}`}
+              placeholder="Ask for a change, like: add a warm-up"
               maxLength={8000}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            <button className="btn btn-line" disabled={!text.trim()}>
-              Change
-            </button>
+            {text.trim() && (
+              <button className="btn btn-main absolute top-1 right-1 min-h-10! px-4!">
+                Change
+              </button>
+            )}
           </div>
         )}
-        {!parser.busy && <GuestTries />}
+        {!parser.busy && <GuestTries editing className="mt-2" />}
         {parser.error && (
           <p role="alert" className="mt-2 font-semibold text-danger">
             {parser.error}
@@ -442,7 +486,7 @@ function Board({
       </form>
 
       <div
-        className={`mt-4 ${parser.busy ? "pointer-events-none opacity-50" : ""}`}
+        className={`mt-7 ${parser.busy ? "pointer-events-none opacity-50" : ""}`}
         inert={parser.busy}
       >
         <Editor
@@ -452,24 +496,22 @@ function Board({
         />
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-line bg-board pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-2xl gap-2 px-4 py-3">
-          <button
-            className="btn btn-line"
-            disabled={!dirty && draft.savedId !== null}
-            onClick={() => onSave(false)}
-          >
-            {!dirty && draft.savedId ? "Saved" : "Save"}
-          </button>
-          <button
-            className="btn btn-main flex-1 text-lg"
-            disabled={steps.length === 0 || parser.busy}
-            onClick={start}
-          >
-            <Icon name="play" size={20} /> Start
-          </button>
-        </div>
-      </div>
-    </div>
+      <BottomBar>
+        <button
+          className="btn btn-line"
+          disabled={!dirty && draft.savedId !== null}
+          onClick={() => onSave(false)}
+        >
+          {!dirty && draft.savedId ? "Saved" : "Save"}
+        </button>
+        <button
+          className="btn btn-go flex-1 text-lg"
+          disabled={steps.length === 0 || parser.busy}
+          onClick={start}
+        >
+          <Icon name="play" size={20} /> Start
+        </button>
+      </BottomBar>
+    </Page>
   );
 }

@@ -41,7 +41,7 @@ export function HowToDialog({ match, onClose }: { match: ExerciseMatch; onClose:
         <iframe
           src={video.embedUrl}
           title={`${match.name} video`}
-          className={`mb-4 w-full rounded-lg ${video.isShort ? "mx-auto aspect-[9/16] max-w-64" : "aspect-video"}`}
+          className={`mb-4 w-full rounded-xl ${video.isShort ? "mx-auto aspect-[9/16] max-w-64" : "aspect-video"}`}
           allow="encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
         />

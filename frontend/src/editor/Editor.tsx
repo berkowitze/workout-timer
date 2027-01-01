@@ -20,17 +20,18 @@ import { useMemo, useState } from "react";
 import type { ExerciseMatch } from "../lib/api";
 import { newId } from "../lib/id";
 import { moveFor } from "../lib/moves";
-import { formatAmount, formatSeconds, parseDuration, stepName, type Leaf } from "../lib/workout";
+import { formatSeconds, parseDuration, splitAmount, stepName, type Leaf } from "../lib/workout";
 import { Buddy, BuddyAsleep } from "../ui/Buddy";
 import { HowToDialog, useMatches } from "../ui/HowTo";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
+import { StepTile } from "../ui/StepTile";
 import { toast } from "../ui/toast";
 import * as tree from "./tree";
 import type { LeafNode, LoopNode, Node, Row } from "./tree";
 
 const INDENT = 22;
-const TONE = { timed: "text-work", rest: "text-rest", numeric: "text-reps" } as const;
+const TONE = { timed: "text-work", numeric: "text-reps" } as const;
 
 interface Props {
   nodes: Node[];
@@ -85,7 +86,8 @@ export function Editor({ nodes, onChange, onUndo }: Props) {
     setOpen(first.id);
   };
 
-  const menuFor = ({ node, parent }: Row): MenuItem[] => [
+  const menuFor = ({ node, parent }: Row, match: ExerciseMatch | null): MenuItem[] => [
+    ...(match ? [{ label: "How to do it", onSelect: () => setHowTo(match) }] : []),
     ...(node.type === "loop"
       ? [
           {
@@ -127,43 +129,45 @@ export function Editor({ nodes, onChange, onUndo }: Props) {
         }}
       >
         <SortableContext items={rows.map((r) => r.node.id)} strategy={verticalListSortingStrategy}>
-          <ul className="select-none">
-            {rows.map((row) => (
-              <RowView
-                key={row.node.id}
-                row={row}
-                depth={drag?.id === row.node.id ? drag.depth : row.depth}
-                open={open === row.node.id}
-                onOpen={(isOpen) => setOpen(isOpen ? row.node.id : null)}
-                onEdit={(next, key) =>
-                  onChange(
-                    tree.replace(nodes, next.id, () => [next]),
-                    key
-                  )
-                }
-                menu={menuFor(row)}
-                match={
-                  row.node.type === "timed" || row.node.type === "numeric"
-                    ? matchFor(row.node.name)
-                    : null
-                }
-                onHowTo={setHowTo}
-              />
-            ))}
+          <ul className="flex flex-col gap-[3px] select-none">
+            {rows.map((row) => {
+              const match =
+                row.node.type === "timed" || row.node.type === "numeric"
+                  ? matchFor(row.node.name)
+                  : null;
+              return (
+                <RowView
+                  key={row.node.id}
+                  row={row}
+                  depth={drag?.id === row.node.id ? drag.depth : row.depth}
+                  open={open === row.node.id}
+                  onOpen={(isOpen) => setOpen(isOpen ? row.node.id : null)}
+                  onEdit={(next, key) =>
+                    onChange(
+                      tree.replace(nodes, next.id, () => [next]),
+                      key
+                    )
+                  }
+                  menu={menuFor(row, match)}
+                  match={match}
+                  onHowTo={setHowTo}
+                />
+              );
+            })}
           </ul>
         </SortableContext>
       </DndContext>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
-          className="btn btn-line px-4!"
+          className="btn btn-soft px-3!"
           onClick={() => add({ type: "timed", name: "", duration: 30 })}
         >
           <Icon name="plus" size={18} /> Exercise
         </button>
-        <button className="btn btn-line px-4!" onClick={() => add({ type: "rest", duration: 30 })}>
+        <button className="btn btn-soft px-3!" onClick={() => add({ type: "rest", duration: 30 })}>
           <Icon name="plus" size={18} /> Rest
         </button>
-        <button className="btn btn-line px-4!" onClick={addRounds}>
+        <button className="btn btn-soft px-3!" onClick={addRounds}>
           <Icon name="plus" size={18} /> Rounds
         </button>
       </div>
@@ -194,6 +198,8 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
     isDragging,
   } = useSortable({ id: node.id });
   const label = node.type === "loop" ? `${node.rounds} rounds` : stepName(node) || "New exercise";
+  // A rest row is shorter than a fingertip, so its controls reach into the gaps around it.
+  const reach = node.type === "rest" ? "-my-1" : "";
   return (
     <li
       ref={setNodeRef}
@@ -202,70 +208,71 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
         transition,
         paddingLeft: depth * INDENT,
       }}
-      className={`group relative ${isDragging ? "z-10 opacity-90" : ""}`}
+      // Rounds start a little apart, or two sets of them read as one.
+      className={`group relative ${node.type === "loop" ? "not-first:pt-2" : ""} ${isDragging ? "z-10 opacity-90" : ""}`}
     >
       {Array.from({ length: depth }, (_, i) => (
         <span
           key={i}
           aria-hidden
-          className="absolute inset-y-0 w-1 bg-ink"
-          style={{ left: i * INDENT + 6 }}
+          // Reaches up over the gap, so the bracket is one line from the rounds down.
+          className="absolute -top-1 bottom-0 w-1.5 bg-ink"
+          style={{ left: i * INDENT }}
         />
       ))}
-      <div className={`flex items-center gap-1 rounded-lg ${isDragging ? "bg-sheet" : ""}`}>
-        <button
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          aria-label={`Move ${label}`}
-          className="flex h-11 w-7 shrink-0 cursor-grab! touch-none items-center justify-center text-soft"
-        >
-          <Icon name="grip" size={20} />
-        </button>
+      <div className={`flex items-stretch rounded-[4px] ${isDragging ? "bg-sheet" : ""}`}>
         {node.type === "loop" ? (
           <Rounds node={node} onEdit={onEdit} />
         ) : (
           <button
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-left hover:bg-ink/5 sm:gap-3"
+            className="flex min-w-0 flex-1 items-stretch gap-2 rounded-[4px] text-left hover:bg-ink/5 sm:gap-3"
             aria-expanded={open}
             onClick={() => onOpen(!open)}
           >
-            <span className={`num w-16 shrink-0 text-right text-3xl ${TONE[node.type]}`}>
-              {formatAmount(node)}
-            </span>
+            <StepTile exercise={node} />
             {node.type === "rest" ? (
-              <BuddyAsleep className={`size-10 ${TONE.rest}`} />
+              <BuddyAsleep className="mx-1 size-8 self-center text-rest" />
             ) : (
               <Buddy
                 move={moveFor(node.name, match?.name)}
-                className={`size-10 ${TONE[node.type]}`}
+                className={`size-10 self-center ${TONE[node.type]}`}
               />
             )}
-            <span className="min-w-0">
+            <span className="min-w-0 self-center">
               <span
-                className={`block break-words ${node.type === "rest" ? "text-soft" : "font-semibold"}`}
+                className={`block break-words ${node.type === "rest" ? "text-soft" : "py-0.5 font-semibold"}`}
               >
                 {label}
               </span>
+              {splitAmount(node).unit && (
+                <span className="block text-base text-soft">{splitAmount(node).unit}</span>
+              )}
               {"instruction" in node && node.instruction && !open && (
                 <span className="line-clamp-2 block text-base text-soft">{node.instruction}</span>
               )}
             </span>
           </button>
         )}
-        {match && (
-          <button
-            className="btn-icon"
-            aria-label={`How to do ${label}`}
-            onClick={() => onHowTo(match)}
-          >
-            <Icon name="help" />
-          </button>
-        )}
-        <Menu label={`More for ${label}`} items={menu} />
+        <button
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Move ${label}`}
+          className={`flex h-11 w-8 shrink-0 cursor-grab! touch-none items-center justify-center self-center text-soft ${reach}`}
+        >
+          <Icon name="grip" size={20} />
+        </button>
+        <div className={`self-center text-soft ${reach}`}>
+          <Menu label={`More for ${label}`} items={menu} buttonClass="-mr-1 w-8!" />
+        </div>
       </div>
       {open && node.type !== "loop" && (
-        <LeafForm node={node} onEdit={onEdit} onDone={() => onOpen(false)} />
+        <LeafForm
+          node={node}
+          onEdit={onEdit}
+          onDone={() => onOpen(false)}
+          onHowTo={match ? () => onHowTo(match) : undefined}
+        />
       )}
     </li>
   );
@@ -274,20 +281,25 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
 function Rounds({ node, onEdit }: { node: LoopNode; onEdit: RowProps["onEdit"] }) {
   const set = (rounds: number) =>
     onEdit({ ...node, rounds: Math.max(1, Math.min(500, rounds)) }, `rounds-${node.id}`);
+  const button =
+    "btn-icon w-9! rounded-[4px]! hover:bg-board/20! focus-visible:-outline-offset-3 focus-visible:outline-board";
   return (
-    <div className="flex min-h-12 flex-1 items-center gap-1 font-bold">
-      <button
-        className="btn-icon"
-        aria-label="One round fewer"
-        disabled={node.rounds <= 1}
-        onClick={() => set(node.rounds - 1)}
-      >
-        <Icon name="minus" size={18} />
-      </button>
-      <span className="num min-w-8 text-center text-3xl">{node.rounds}</span>
-      <button className="btn-icon" aria-label="One round more" onClick={() => set(node.rounds + 1)}>
-        <Icon name="plus" size={18} />
-      </button>
+    <div className="flex min-w-0 flex-1 items-center gap-2 font-bold">
+      {/* Square underneath, where the bracket comes out of it. */}
+      <span className="flex shrink-0 items-center rounded-[4px] rounded-bl-none bg-ink text-board">
+        <button
+          className={button}
+          aria-label="One round fewer"
+          disabled={node.rounds <= 1}
+          onClick={() => set(node.rounds - 1)}
+        >
+          <Icon name="minus" size={18} />
+        </button>
+        <span className="num min-w-7 text-center text-3xl">{node.rounds}</span>
+        <button className={button} aria-label="One round more" onClick={() => set(node.rounds + 1)}>
+          <Icon name="plus" size={18} />
+        </button>
+      </span>
       {node.rounds === 1 ? "round" : "rounds"}
     </div>
   );
@@ -303,10 +315,12 @@ function LeafForm({
   node,
   onEdit,
   onDone,
+  onHowTo,
 }: {
   node: LeafNode;
   onEdit: RowProps["onEdit"];
   onDone: () => void;
+  onHowTo?: () => void;
 }) {
   const name = node.type === "rest" ? "" : node.name;
   const note = node.type === "rest" ? undefined : node.instruction;
@@ -321,7 +335,7 @@ function LeafForm({
 
   return (
     <form
-      className="my-1 ml-7 space-y-3 rounded-xl bg-sheet p-4"
+      className="my-1 space-y-3 rounded-xl bg-sheet p-4"
       onSubmit={(e) => {
         e.preventDefault();
         (document.activeElement as HTMLElement | null)?.blur();
@@ -416,7 +430,14 @@ function LeafForm({
           />
         </label>
       )}
-      <button className="btn btn-main">Done</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="btn btn-main">Done</button>
+        {onHowTo && (
+          <button type="button" className="btn px-3! text-soft hover:text-ink" onClick={onHowTo}>
+            How to do it
+          </button>
+        )}
+      </div>
     </form>
   );
 }

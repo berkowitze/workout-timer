@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError } from "../lib/api";
 import { resetPassword } from "../lib/auth";
+import { Page } from "../ui/Page";
 import { toast } from "../ui/toast";
 
 /** Where the link in a password reset email leads. */
@@ -30,20 +31,20 @@ export default function ResetPassword() {
 
   if (!token || error?.code === "bad_link") {
     return (
-      <div className="mx-auto max-w-sm px-4 py-10">
-        <h1 className="mb-4 text-4xl">This link doesn't work</h1>
+      <Page width="max-w-sm">
+        <h1 className="display mb-4 text-5xl sm:text-6xl">This link doesn't work</h1>
         <p className="mb-6 text-lg">
           {error?.message ?? "Part of it is missing. Try opening it from the email again."}
         </p>
         <Link className="btn btn-main" to="/login?forgot=1">
           Get a new link
         </Link>
-      </div>
+      </Page>
     );
   }
   return (
-    <div className="mx-auto max-w-sm px-4 py-10">
-      <h1 className="mb-6 text-4xl">Set a new password</h1>
+    <Page width="max-w-sm">
+      <h1 className="display mb-6 text-5xl sm:text-6xl">Set a new password</h1>
       <form onSubmit={submit} className="space-y-3">
         <label className="block">
           <span className="mb-1 block font-semibold">New password</span>
@@ -70,6 +71,6 @@ export default function ResetPassword() {
           {busy ? "One moment" : "Change password"}
         </button>
       </form>
-    </div>
+    </Page>
   );
 }

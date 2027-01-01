@@ -22,7 +22,7 @@ export function Toaster() {
       className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center"
     >
       {current && (
-        <div className="pointer-events-auto flex items-center gap-4 rounded-full bg-ink px-5 py-3 font-semibold text-board">
+        <div className="pointer-events-auto flex items-center gap-4 rounded-xl bg-ink p-4 font-semibold text-board">
           {current.text}
           {current.action && (
             <button

@@ -70,3 +70,12 @@ export function findMove(name: string): Move | null {
 export function moveFor(name: string, known?: string): Move {
   return findMove(name) ?? (known ? findMove(known) : null) ?? "flex";
 }
+
+/** The move for the last exercise mentioned in a piece of writing. */
+export function lastMove(text: string): Move {
+  for (const part of text.split(/[\n,;.]+/).reverse()) {
+    const move = findMove(part);
+    if (move) return move;
+  }
+  return "flex";
+}

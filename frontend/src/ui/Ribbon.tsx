@@ -1,7 +1,11 @@
 import { memo } from "react";
 import { stepSeconds, type Step } from "../lib/workout";
 
-const TONE = { timed: "var(--work)", rest: "var(--rest)", numeric: "var(--reps)" } as const;
+const TONE = {
+  timed: "var(--work-fill)",
+  rest: "var(--rest-fill)",
+  numeric: "var(--reps-fill)",
+} as const;
 
 /** The shape of a workout: every step, as wide as it is long. `at` dims what is done. */
 export const Ribbon = memo(function Ribbon({
@@ -17,7 +21,7 @@ export const Ribbon = memo(function Ribbon({
 }) {
   const gap = steps.length > 120 ? 0 : steps.length > 50 ? 1 : 2;
   return (
-    <div aria-hidden className="flex w-full overflow-hidden rounded-[3px]" style={{ gap, height }}>
+    <div aria-hidden className="flex w-full overflow-hidden rounded-[4px]" style={{ gap, height }}>
       {steps.map(({ exercise }, i) => (
         <span
           key={i}

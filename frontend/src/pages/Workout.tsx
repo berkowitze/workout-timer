@@ -3,15 +3,17 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError, type SavedWorkout } from "../lib/api";
 import { useUser } from "../lib/auth";
 import { forgetSaved, openInEditor } from "../lib/draft";
-import { expand, formatTotal, toText } from "../lib/workout";
+import { expand, toText } from "../lib/workout";
 import { begin } from "../timer/session";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
+import { Bar, BottomBar, Loading, Page } from "../ui/Page";
 import { Ribbon } from "../ui/Ribbon";
 import { copy, ShareDialog } from "../ui/Share";
 import { StepList } from "../ui/StepList";
 import { toast } from "../ui/toast";
+import { Totals } from "../ui/Totals";
 
 export default function WorkoutPage() {
   const { id = "" } = useParams();
@@ -47,8 +49,8 @@ export default function WorkoutPage() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-12">
-        <h1 className="text-3xl">
+      <Page>
+        <h1 className="display text-5xl sm:text-6xl">
           {error.status === 404 ? "This workout isn't available" : "That didn't load"}
         </h1>
         <p className="my-4 text-lg">{error.message}</p>
@@ -61,14 +63,23 @@ export default function WorkoutPage() {
             Try again
           </button>
         )}
-      </div>
+      </Page>
     );
   }
   if (!workout || workout.id !== id) {
     return (
-      <p role="status" className="mx-auto max-w-2xl px-4 py-12 text-soft">
-        Loading
-      </p>
+      <Page>
+        <Loading>
+          <Bar className="h-10 w-3/5" />
+          <Bar className="mt-4 h-6 w-32" />
+          <Bar className="mt-3 h-4.5 w-full" />
+          <div className="mt-5 space-y-[3px]">
+            {["h-14", "h-9", "h-14", "h-9", "h-14"].map((h, i) => (
+              <Bar key={i} className={`w-20 ${h}`} />
+            ))}
+          </div>
+        </Loading>
+      </Page>
     );
   }
 
@@ -94,10 +105,13 @@ export default function WorkoutPage() {
     });
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-8 pb-36">
+    <Page className="pb-36">
       <div className="flex items-start gap-2">
-        <h1 className="min-w-0 flex-1 pt-1 text-4xl break-words">{workout.name}</h1>
+        <h1 className="display min-w-0 flex-1 pt-1 text-4xl break-words sm:text-5xl">
+          {workout.name}
+        </h1>
         <Menu
+          buttonClass="-mr-3"
           label="Workout options"
           items={[
             {
@@ -116,29 +130,27 @@ export default function WorkoutPage() {
           ]}
         />
       </div>
-      <p className="mt-2 mb-2 text-soft">
-        {formatTotal(steps)}, {steps.length} {steps.length === 1 ? "step" : "steps"}
-      </p>
+      <div className="mt-2 mb-2">
+        <Totals steps={steps} />
+      </div>
       <Ribbon steps={steps} height={18} />
       <div className="mt-5">
         <StepList exercises={workout.exercises} />
       </div>
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-line bg-board pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-2xl gap-2 px-4 py-3">
-          <button className="btn btn-line" onClick={edit}>
-            {workout.is_mine ? "Edit" : "Edit a copy"}
-          </button>
-          <button
-            className="btn btn-main flex-1 text-lg"
-            onClick={() =>
-              begin({ name: workout.name, exercises: workout.exercises, workoutId: id }) &&
-              void navigate("/run")
-            }
-          >
-            <Icon name="play" size={20} /> Start
-          </button>
-        </div>
-      </div>
+      <BottomBar>
+        <button className="btn btn-line" onClick={edit}>
+          {workout.is_mine ? "Edit" : "Edit a copy"}
+        </button>
+        <button
+          className="btn btn-go flex-1 text-lg"
+          onClick={() =>
+            begin({ name: workout.name, exercises: workout.exercises, workoutId: id }) &&
+            void navigate("/run")
+          }
+        >
+          <Icon name="play" size={20} /> Start
+        </button>
+      </BottomBar>
       {dialog === "share" && (
         <ShareDialog workout={workout} onChange={setWorkout} onClose={() => setDialog(null)} />
       )}
@@ -168,6 +180,6 @@ export default function WorkoutPage() {
           </div>
         </Dialog>
       )}
-    </div>
+    </Page>
   );
 }
