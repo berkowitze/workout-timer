@@ -47,9 +47,9 @@ export default function Privacy() {
       <h1 className="display text-5xl sm:text-6xl">Privacy</h1>
       <p className="mt-3 text-soft">Last changed {UPDATED}</p>
       <p className="mt-4 text-lg">
-        What you type to build a workout is sent to an AI company, so leave out anything you
-        wouldn't want to share, such as your name or medical details. There are no ads, no outside
-        trackers, and nothing about you is sold.
+        What you type to build a workout is sent to one or two AI companies, so leave out anything
+        you wouldn't want to share, such as your name or medical details. There are no ads, no
+        outside trackers, and nothing about you is sold.
       </p>
 
       <Part title="What's kept">
@@ -90,10 +90,10 @@ export default function Privacy() {
         <List>
           <li>
             <Out to="https://www.anthropic.com/legal/privacy">Anthropic</Out> turns what you type
-            into a workout. If it's unavailable,{" "}
-            <Out to="https://openai.com/policies/privacy-policy/">OpenAI</Out> does it instead.
-            They're sent what you typed, earlier requests about the same workout and the workout
-            you're changing, but not your email address.
+            into a workout. If it's slow, unavailable or gets it wrong,{" "}
+            <Out to="https://openai.com/policies/privacy-policy/">OpenAI</Out> is sent the same
+            thing, so sometimes both get it. They're sent what you typed, earlier requests about the
+            same workout and the workout you're changing, but not your email address.
           </li>
           <li>
             OpenAI is also sent the names of exercises the app doesn't recognize, to find
