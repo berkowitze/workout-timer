@@ -2,15 +2,16 @@
 @import "@fontsource-variable/sofia-sans";
 @import "@fontsource-variable/sofia-sans-extra-condensed";
 
-/* A gym whiteboard: cool white board, marker colours that always mean the same thing.
+/* Two things on a gym wall: a whiteboard in the light, an LED clock in the dark. So the
+   page is plain white or plain black, the greys have no tint, and the only colour is time.
    Blue is timed work, orange is counted work, green is rest, yellow is get ready. */
 :root {
   color-scheme: light;
-  --board: #eef2f6;
-  --sheet: #ffffff;
-  --ink: #101b3b;
-  --soft: #55607d;
-  --line: #cbd4e0;
+  --board: #ffffff;
+  --sheet: #f2f2f2;
+  --ink: #000000;
+  --soft: #5e5e5e;
+  --line: #d6d6d6;
   --work: #2340e8;
   --rest: #0a7a5b;
   --reps: #c93a14;
@@ -24,11 +25,11 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --board: #131b33;
-    --sheet: #1d2745;
-    --ink: #eef2f6;
-    --soft: #a6b1cc;
-    --line: #3a4669;
+    --board: #000000;
+    --sheet: #1c1c1c;
+    --ink: #ffffff;
+    --soft: #a3a3a3;
+    --line: #3d3d3d;
     --work: #8fa0ff;
     --rest: #4fd0a5;
     --reps: #ff8f6b;
@@ -118,7 +119,7 @@
   }
   .btn-go {
     background: var(--ready);
-    color: #101b3b;
+    color: #000;
   }
   .btn-soft {
     background: var(--sheet);
@@ -134,25 +135,25 @@
   .btn-icon:hover:not(:disabled) {
     background: color-mix(in srgb, var(--ink) 9%, transparent);
   }
+  /* You write on a line, not in a box. */
   .field {
-    @apply w-full rounded-xl bg-sheet px-3 text-ink;
+    @apply w-full bg-transparent text-ink;
     min-height: 2.75rem;
-    box-shadow: inset 0 0 0 1.5px var(--line);
+    box-shadow: inset 0 -2px 0 var(--soft);
   }
   .field:focus {
     outline: none;
-    box-shadow: inset 0 0 0 2.5px var(--work);
+    box-shadow: inset 0 -4px 0 var(--work);
   }
   select.field {
     appearance: none;
-    padding-right: 2.5rem;
-    background: var(--sheet)
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2355607d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
-      no-repeat right 0.75rem center / 1.125rem;
+    padding-right: 1.75rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235e5e5e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+      no-repeat right center / 1.125rem;
   }
   @media (prefers-color-scheme: dark) {
     select.field {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6b1cc' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     }
   }
   input[type="checkbox"][role="switch"] {
@@ -242,15 +243,15 @@
   --drained: #ffe7a3;
   --light: #ffd566;
   --well: #fff6dc;
-  --on: #101b3b;
+  --on: #000000;
 }
 .run[data-tone="done"] {
-  --fill: #101b3b;
-  --drained: #101b3b;
-  /* Buddy is drawn with these, and this screen is navy in either theme. */
-  --ink: #eef2f6;
-  --board: #101b3b;
-  --soft: #a6b1cc;
+  --fill: #000000;
+  --drained: #000000;
+  /* Buddy is drawn with these, and this screen is black in either theme. */
+  --ink: #ffffff;
+  --board: #000000;
+  --soft: #a3a3a3;
   --work: #8fa0ff;
 }
 .run :focus-visible {

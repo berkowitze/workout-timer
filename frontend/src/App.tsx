@@ -138,7 +138,7 @@ function Header() {
         <div className="mx-auto mt-2 max-w-4xl px-4">
           <Link
             to="/run"
-            className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-ready px-4 font-bold text-[#101b3b]"
+            className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-ready px-4 font-bold text-black"
           >
             <span className="min-w-0 truncate">{session.name} is paused</span>
             <span className="underline decoration-2 underline-offset-4">Go back to it</span>

@@ -284,8 +284,7 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
         />
       )}
       <h1 className="display text-6xl sm:text-7xl">What's the workout?</h1>
-      {/* Kept clear of Buddy, who stands below on the right. */}
-      <p className="mt-3 pr-20 text-lg text-pretty text-soft">
+      <p className="mt-3 text-lg text-pretty text-soft">
         Paste it, type it, or just say what you want. You'll get a timer you can run.
       </p>
       <form
@@ -297,36 +296,34 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
         }}
       >
         <div className="relative">
-          {/* His feet stop short of the edge of the drawing, hence the overlap. */}
+          <textarea
+            ref={box}
+            aria-label="Workout"
+            className="block field-sizing-content max-h-[60dvh] min-h-44 w-full resize-none pr-20 pb-4 text-2xl leading-snug font-semibold shadow-[inset_0_-4px_0_var(--ink)] placeholder:font-normal focus:shadow-[inset_0_-4px_0_var(--work)] focus:outline-none sm:pr-24"
+            placeholder={"3 rounds\n20 air squats\n45s plank\n1 min rest"}
+            maxLength={8000}
+            value={text}
+            disabled={parser.busy}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={submitOnEnter(onSubmit)}
+          />
+          {/* He stands on the line. The drawing ends a little below his feet. */}
           {!parser.busy && (
-            <div aria-hidden className="pointer-events-none absolute right-3 bottom-full -mb-1.5">
+            <div aria-hidden className="pointer-events-none absolute right-0 bottom-0 -mb-0.5">
               {text.trim() ? (
-                <Buddy move={lastMove(text)} className="block size-16 text-work sm:size-18" />
+                <Buddy move={lastMove(text)} className="block size-16 text-work sm:size-20" />
               ) : (
-                <BuddyAsleep className="block size-16 text-rest sm:size-18" />
+                <BuddyAsleep className="block size-16 text-rest sm:size-20" />
               )}
             </div>
           )}
-          <div className="rounded-xl bg-sheet shadow-[inset_0_0_0_1.5px_var(--line)] has-[textarea:focus]:shadow-[inset_0_0_0_2.5px_var(--work)]">
-            <textarea
-              ref={box}
-              aria-label="Workout"
-              className="block field-sizing-content max-h-[60dvh] min-h-36 w-full resize-none bg-transparent px-4 py-3 text-lg focus:outline-none"
-              placeholder={"3 rounds\n20 air squats\n45s plank\n1 min rest"}
-              maxLength={8000}
-              value={text}
-              disabled={parser.busy}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={submitOnEnter(onSubmit)}
-            />
-            {!parser.busy && (
-              <div className="flex flex-col gap-2 p-2 sm:flex-row sm:items-center">
-                <GuestTries className="px-2 text-base" />
-                <button className="btn btn-main text-lg sm:ml-auto">Build workout</button>
-              </div>
-            )}
-          </div>
         </div>
+        {!parser.busy && (
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <button className="btn btn-main text-lg">Build workout</button>
+            <GuestTries className="text-base" />
+          </div>
+        )}
         {parser.error && (
           <p role="alert" className="mt-2 font-semibold text-danger">
             {parser.error}
@@ -474,7 +471,7 @@ function Board({
           <div className="relative">
             <input
               aria-label="Describe a change"
-              className={`field min-h-12! ${text.trim() ? "pr-28!" : ""}`}
+              className={`field min-h-13! text-xl font-semibold placeholder:font-normal ${text.trim() ? "pr-28" : ""}`}
               placeholder="Ask for a change, like: add a warm-up"
               maxLength={8000}
               value={text}
@@ -496,7 +493,7 @@ function Board({
       </form>
 
       <div
-        className={`mt-4 ${parser.busy ? "pointer-events-none opacity-50" : ""}`}
+        className={`mt-7 ${parser.busy ? "pointer-events-none opacity-50" : ""}`}
         inert={parser.busy}
       >
         <Editor

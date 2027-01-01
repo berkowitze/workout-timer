@@ -46,11 +46,7 @@ export function AuthForm({
     return <ForgotPassword email={email} setEmail={setEmail} onBack={() => setForgot(false)} />;
   return (
     <div>
-      <button
-        type="button"
-        className="btn btn-line w-full bg-sheet"
-        onClick={() => goToGoogle(next)}
-      >
+      <button type="button" className="btn btn-line w-full" onClick={() => goToGoogle(next)}>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
           <path
             fill="#4285F4"
@@ -69,7 +65,7 @@ export function AuthForm({
         Continue with Google
       </button>
       <p className="my-4 text-center text-soft">or use your email</p>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} className="space-y-5">
         <label className="block">
           <span className="mb-1 block font-semibold">Email</span>
           <input
@@ -173,7 +169,7 @@ function ForgotPassword({
           see it, check your spam folder.
         </p>
       ) : (
-        <form onSubmit={submit} className="space-y-3">
+        <form onSubmit={submit} className="space-y-5">
           <p>Enter your email and we'll send you a link to set a new password.</p>
           <label className="block">
             <span className="mb-1 block font-semibold">Email</span>
