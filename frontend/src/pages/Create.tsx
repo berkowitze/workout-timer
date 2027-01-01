@@ -30,7 +30,7 @@ import { lastMove, moveFor } from "../lib/moves";
 import { TEMPLATES } from "../lib/templates";
 import { expand, toText, type Exercise } from "../lib/workout";
 import { begin } from "../timer/session";
-import { Buddy, BuddyAsleep } from "../ui/Buddy";
+import { Buddy } from "../ui/Buddy";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
 import { BottomBar, Page } from "../ui/Page";
@@ -303,11 +303,10 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
           {/* He stands on the line. The drawing ends a little below his feet. */}
           {!parser.busy && (
             <div aria-hidden className="pointer-events-none absolute right-0 bottom-0 -mb-0.5">
-              {text.trim() ? (
-                <Buddy move={lastMove(text)} className="block size-16 text-work sm:size-20" />
-              ) : (
-                <BuddyAsleep className="block size-16 text-rest sm:size-20" />
-              )}
+              <Buddy
+                move={text.trim() ? lastMove(text) : "asleep"}
+                className={`block size-16 sm:size-20 ${text.trim() ? "text-work" : "text-rest"}`}
+              />
             </div>
           )}
         </div>

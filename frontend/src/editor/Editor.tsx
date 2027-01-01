@@ -21,7 +21,7 @@ import type { ExerciseMatch } from "../lib/api";
 import { newId } from "../lib/id";
 import { moveFor } from "../lib/moves";
 import { formatSeconds, parseDuration, splitAmount, stepName, type Leaf } from "../lib/workout";
-import { Buddy, BuddyAsleep } from "../ui/Buddy";
+import { Buddy } from "../ui/Buddy";
 import { HowToDialog, useMatches } from "../ui/HowTo";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
@@ -230,14 +230,10 @@ function RowView({ row: { node }, depth, open, onOpen, onEdit, menu, match, onHo
             onClick={() => onOpen(!open)}
           >
             <StepTile exercise={node} />
-            {node.type === "rest" ? (
-              <BuddyAsleep className="mx-1 size-8 self-center text-rest" />
-            ) : (
-              <Buddy
-                move={moveFor(node.name, match?.name)}
-                className={`size-10 self-center ${TONE[node.type]}`}
-              />
-            )}
+            <Buddy
+              move={node.type === "rest" ? "asleep" : moveFor(node.name, match?.name)}
+              className={`self-center ${node.type === "rest" ? "mx-1 size-8 text-rest" : `size-10 ${TONE[node.type]}`}`}
+            />
             <span className="min-w-0 self-center">
               <span
                 className={`block break-words ${node.type === "rest" ? "text-soft" : "py-0.5 font-semibold"}`}
