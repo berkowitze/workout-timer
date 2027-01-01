@@ -23,7 +23,6 @@ function Toggle({
       <input
         type="checkbox"
         role="switch"
-        className="size-6 shrink-0 accent-work"
         checked={on}
         onChange={(e) => onChange(e.target.checked)}
       />

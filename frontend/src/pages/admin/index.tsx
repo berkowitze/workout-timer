@@ -10,8 +10,8 @@ export default function Admin() {
   const [tab, setTab] = useState<"usage" | "exercises">("usage");
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <h1 className="text-4xl">Admin</h1>
+    <div className="mx-auto max-w-4xl px-4 pt-6 pb-16 sm:pt-10">
+      <h1 className="display text-5xl sm:text-6xl">Admin</h1>
       {!user ? (
         <div className="mt-6">
           <p className="mb-4 text-lg">Sign in with an admin account to see this page.</p>

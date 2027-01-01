@@ -11,6 +11,7 @@ import { controls, getSession, useSession } from "./timer/session";
 import { AuthDialog } from "./ui/AuthForm";
 import { Icon } from "./ui/Icon";
 import { Menu } from "./ui/Menu";
+import { Page } from "./ui/Page";
 import { SettingsDialog } from "./ui/SettingsDialog";
 import { toast, Toaster } from "./ui/toast";
 
@@ -57,25 +58,34 @@ export default function App() {
 
 function Missing() {
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12">
-      <h1 className="text-4xl">There's nothing here</h1>
+    <Page>
+      <h1 className="display text-5xl sm:text-6xl">There's nothing here</h1>
       <Link className="btn btn-main mt-6" to="/">
         Build a workout
       </Link>
-    </div>
+    </Page>
   );
 }
 
 function Header() {
   const user = useUser();
+  const { pathname } = useLocation();
   const session = useSession();
   const [settings, setSettings] = useState(false);
   const unfinished = session && session.run.status !== "done";
   const tab = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex min-h-11 items-center px-2 font-bold sm:px-3 ${isActive ? "underline decoration-4 underline-offset-8" : "text-soft hover:text-ink"}`;
+    `inline-flex min-h-11 items-center px-1 font-bold min-[390px]:px-1.5 sm:px-3 ${isActive ? "underline decoration-4 underline-offset-8" : "text-soft hover:text-ink"}`;
   return (
     <header>
-      <div className="mx-auto flex max-w-4xl items-center px-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+      <div className="mx-auto flex max-w-4xl items-center px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <Link
+          to="/"
+          aria-label="Countdown"
+          className="mr-1 flex min-h-11 shrink-0 items-center gap-2 sm:mr-4"
+        >
+          <img src="/favicon.svg" alt="" width={28} height={28} className="rounded-[7px]" />
+          <span className="display hidden text-[1.625rem] sm:inline">Countdown</span>
+        </Link>
         <nav className="flex min-w-0 flex-1 items-center">
           <NavLink to="/" end className={tab}>
             Build
@@ -93,7 +103,7 @@ function Header() {
           )}
         </nav>
         <button
-          className="btn-icon"
+          className="btn-icon max-sm:w-9!"
           aria-label="Sound and timer settings"
           onClick={() => setSettings(true)}
         >
@@ -102,6 +112,7 @@ function Header() {
         {user ? (
           <Menu
             icon="person"
+            buttonClass="-mr-2 max-sm:w-9!"
             label={`Account, ${user.email}`}
             items={[
               {
@@ -115,8 +126,8 @@ function Header() {
               },
             ]}
           />
-        ) : (
-          <Link to="/login" className="btn px-3!">
+        ) : pathname === "/login" ? null : (
+          <Link to="/login" className="btn -mr-3 px-3!">
             Sign in
           </Link>
         )}

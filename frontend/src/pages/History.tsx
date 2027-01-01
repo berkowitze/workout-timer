@@ -1,19 +1,14 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api, ApiError, type HistoryRun } from "../lib/api";
 import { requireSignIn, useUser } from "../lib/auth";
-import { stats } from "../lib/stats";
+import { byDay, stats } from "../lib/stats";
 import { expand, formatClock } from "../lib/workout";
 import { begin } from "../timer/session";
+import { Bar, Loading, Page, Resting } from "../ui/Page";
 import { Ribbon } from "../ui/Ribbon";
 
-const when = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
+const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export default function History() {
   const user = useUser();
@@ -39,17 +34,19 @@ export default function History() {
   }, [userId]);
 
   const summary = stats(runs ?? []);
-  const line = [
-    `${summary.week} ${summary.week === 1 ? "workout" : "workouts"} this week`,
-    summary.weekSeconds >= 60 ? `${Math.round(summary.weekSeconds / 60)} minutes of work` : "",
-    summary.streak > 1 ? `${summary.streak} days in a row` : "",
-  ].filter(Boolean);
+  const minutes = Math.round(summary.weekSeconds / 60);
+  const figures: [number, string][] = [
+    [summary.week, `${summary.week === 1 ? "workout" : "workouts"} this week`],
+  ];
+  if (summary.weekSeconds >= 60)
+    figures.push([minutes, `${minutes === 1 ? "minute" : "minutes"} this week`]);
+  if (summary.streak > 1) figures.push([summary.streak, "days in a row"]);
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8">
-      <h1 className="text-4xl">History</h1>
+    <Page>
+      <h1 className="display text-5xl sm:text-6xl">History</h1>
       {!user ? (
-        <div className="mt-6">
+        <Resting>
           <p className="mb-4 text-lg">
             Sign in to keep a record of every workout. Ones you've done in this browser come with
             you.
@@ -60,54 +57,77 @@ export default function History() {
           >
             Sign in
           </button>
-        </div>
+        </Resting>
       ) : error ? (
         <p role="alert" className="mt-6 font-semibold text-danger">
           {error}
         </p>
       ) : !runs ? (
-        <p role="status" className="mt-6 text-soft">
-          Loading
-        </p>
+        <Loading>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="mt-8">
+              <Bar className="mb-2 h-6 w-2/5" />
+              <Bar className="mb-3 h-4 w-3/5" />
+              <Bar className="h-2 w-full" />
+            </div>
+          ))}
+        </Loading>
       ) : runs.length === 0 ? (
-        <p className="mt-6 text-lg">No workouts yet. Start one and it will show up here.</p>
+        <Resting>
+          <p className="mb-4 text-lg">No workouts yet. Start one and it will show up here.</p>
+          <Link className="btn btn-main" to="/">
+            Build a workout
+          </Link>
+        </Resting>
       ) : (
         <>
-          <p className="mt-2 text-lg">{line.join(", ")}.</p>
-          <ul className="mt-6 divide-y-2 divide-line">
-            {runs.map((run) => {
-              const finished = run.status === "completed";
-              return (
-                <li key={run.id} className="flex items-center gap-4 py-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-lg font-bold">{run.name || "Workout"}</p>
-                    <p className="mb-2 text-soft">
-                      {when.format(new Date(run.started_at))}.{" "}
-                      {finished
-                        ? "Finished"
-                        : `Stopped at step ${Math.min(run.exercises_completed + 1, run.total_exercises)} of ${run.total_exercises}`}
-                      {run.duration_seconds ? `, ${formatClock(run.duration_seconds)}` : ""}
-                    </p>
-                    <Ribbon steps={expand(run.exercises)} height={8} />
-                  </div>
-                  <button
-                    className="btn btn-line"
-                    onClick={() =>
-                      begin({
-                        name: run.name || "Workout",
-                        exercises: run.exercises,
-                        workoutId: run.workout_id,
-                      }) && void navigate("/run")
-                    }
-                  >
-                    Repeat
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <dl className="mt-4 grid grid-cols-3 gap-4">
+            {figures.map(([figure, label]) => (
+              <div key={label} className="flex flex-col-reverse justify-end">
+                <dt className="text-base text-soft">{label}</dt>
+                <dd className="num text-[2.5rem]">{figure}</dd>
+              </div>
+            ))}
+          </dl>
+          {byDay(runs).map(({ day, runs }) => (
+            <section key={day} className="mt-8">
+              <h2 className="text-lg">{day}</h2>
+              <ul className="divide-y-2 divide-line">
+                {runs.map((run) => {
+                  const finished = run.status === "completed";
+                  return (
+                    <li key={run.id} className="flex items-center gap-4 py-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-lg font-bold">{run.name || "Workout"}</p>
+                        <p className="mb-2 text-soft">
+                          {time.format(new Date(run.started_at))}.{" "}
+                          {finished
+                            ? "Finished"
+                            : `Stopped at step ${Math.min(run.exercises_completed + 1, run.total_exercises)} of ${run.total_exercises}`}
+                          {run.duration_seconds ? `, ${formatClock(run.duration_seconds)}` : ""}
+                        </p>
+                        <Ribbon steps={expand(run.exercises)} height={8} />
+                      </div>
+                      <button
+                        className="btn btn-line"
+                        onClick={() =>
+                          begin({
+                            name: run.name || "Workout",
+                            exercises: run.exercises,
+                            workoutId: run.workout_id,
+                          }) && void navigate("/run")
+                        }
+                      >
+                        Repeat
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
         </>
       )}
-    </div>
+    </Page>
   );
 }

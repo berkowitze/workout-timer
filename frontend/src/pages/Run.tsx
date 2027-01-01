@@ -12,6 +12,7 @@ import {
   useSession,
   workoutMs,
 } from "../timer/session";
+import { Buddy } from "../ui/Buddy";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { Orb } from "../ui/Orb";
@@ -165,12 +166,12 @@ export default function Run() {
         onClick={counted && !paused ? controls.next : controls.toggle}
         {...swipe}
       >
-        <div className="run-title relative z-10 px-5">
+        <div className="run-title relative z-10 px-5 pt-3">
           <p className="min-h-7 text-xl font-semibold">
             {paused ? "Paused" : ready ? "" : roundsText(step)}
           </p>
           <h1
-            className="mx-auto mt-1 max-w-[22ch] text-[clamp(1.75rem,7vmin,4rem)] break-words"
+            className="display mx-auto mt-1 max-w-[22ch] text-[clamp(2.75rem,12vmin,6rem)] break-words"
             aria-live="polite"
           >
             {ready ? "Get ready" : stepName(ex)}
@@ -314,18 +315,22 @@ function Finished() {
   const { name, exercises, workoutId, run } = session;
   return (
     <div
-      className="run fixed inset-0 flex flex-col items-center justify-center overflow-auto p-6 text-center"
+      className="run fixed inset-0 flex flex-col items-center overflow-auto p-6 text-center [justify-content:safe_center]"
       data-tone="done"
     >
-      <h1 className="text-5xl">Done</h1>
+      {/* Side by side on a phone on its side, so the buttons stay on screen. */}
+      <div className="flex flex-col items-center gap-2 [@media(max-height:500px)]:flex-row">
+        <Buddy move="jumpingJack" className="size-[min(7rem,18dvh)] text-work" />
+        <h1 className="display text-6xl">Done</h1>
+      </div>
       <p className="mt-2 text-2xl">{name}</p>
-      <p className="num my-6 text-[min(34vw,30dvh)]">
+      <p className="num my-6 text-[min(34vw,30dvh)] [@media(max-height:500px)]:my-3">
         {formatClock(workoutMs(run, run.before) / 1000)}
       </p>
       <div className="w-full max-w-sm">
         <Ribbon steps={steps} at={steps.length} mono height={14} />
       </div>
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
+      <div className="mt-8 flex flex-wrap justify-center gap-3 [@media(max-height:500px)]:mt-4">
         <button
           className="ctl ctl-main btn text-lg"
           onClick={() => {

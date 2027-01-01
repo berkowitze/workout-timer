@@ -3,13 +3,26 @@ import { ApiError } from "../lib/api";
 import { answerAsk, goToGoogle, setPending, signIn, useAuthAsk } from "../lib/auth";
 import { Dialog } from "./Dialog";
 
-export function AuthForm({ onDone, next }: { onDone: () => void; next?: string }) {
+export function AuthForm({
+  onDone,
+  next,
+  onMode,
+}: {
+  onDone: () => void;
+  next?: string;
+  /** For a page whose title follows the form. */
+  onMode?: (creating: boolean) => void;
+}) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const creating = mode === "register";
+  const switchTo = (next: "login" | "register") => {
+    setMode(next);
+    onMode?.(next === "register");
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,7 +33,7 @@ export function AuthForm({ onDone, next }: { onDone: () => void; next?: string }
       onDone();
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
-      if (err.code === "email_taken") setMode("login");
+      if (err.code === "email_taken") switchTo("login");
       setError(err.message);
       setBusy(false);
     }
@@ -93,7 +106,7 @@ export function AuthForm({ onDone, next }: { onDone: () => void; next?: string }
           type="button"
           className="link min-h-11 font-bold"
           onClick={() => {
-            setMode(creating ? "login" : "register");
+            switchTo(creating ? "login" : "register");
             setError("");
           }}
         >
