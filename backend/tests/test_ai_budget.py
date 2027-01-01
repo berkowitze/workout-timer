@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import anthropic
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import text
 
@@ -160,9 +160,9 @@ def test_guest_requests_move_into_the_account(ai: Any, app: Any, signed_in: Any)
 
 
 def test_timeout_keeps_its_reservation_but_a_refusal_does_not(monkeypatch: Any) -> None:
-    request = httpx.Request("POST", "https://example.com")
+    request = httpx2.Request("POST", "https://example.com")
     refused = anthropic.RateLimitError(
-        "busy", response=httpx.Response(429, request=request), body=None
+        "busy", response=httpx2.Response(429, request=request), body=None
     )
     for error, kept in ((anthropic.APITimeoutError(request), True), (refused, False)):
         with engine.begin() as c:

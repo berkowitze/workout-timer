@@ -2,16 +2,18 @@
 
 import hashlib
 import os
+import re
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
 
-def _database_url() -> str:
+def database_url() -> str:
     url = os.getenv("DATABASE_URL", "postgresql://localhost:5432/workout_timer")
-    # Railway hands out postgres://, SQLAlchemy 2 wants postgresql://
-    return url.replace("postgres://", "postgresql://", 1)
+    # Railway hands out postgres://, which SQLAlchemy rejects. The driver is named
+    # because SQLAlchemy 2.1 otherwise picks psycopg 3, and we install psycopg2.
+    return re.sub(r"^postgres(ql)?://", "postgresql+psycopg2://", url)
 
 
 def _flask_secret() -> str:
@@ -24,11 +26,11 @@ def _flask_secret() -> str:
     explicit = os.getenv("SECRET_KEY") or os.getenv("JWT_SECRET_KEY")
     if explicit:
         return explicit
-    seed = os.getenv("GOOGLE_CLIENT_SECRET") or _database_url()
+    seed = os.getenv("GOOGLE_CLIENT_SECRET") or database_url()
     return hashlib.sha256(f"countdown-flask-secret:{seed}".encode()).hexdigest()
 
 
-DATABASE_URL = _database_url()
+DATABASE_URL = database_url()
 SECRET_KEY = _flask_secret()
 
 # Only set for local development, where Vite serves the frontend on another port.

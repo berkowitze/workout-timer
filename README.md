@@ -6,7 +6,7 @@ Flask and Postgres behind a React app, served from one origin.
 
 ## Run it locally
 
-You need Python 3.10+, Node 22+ and Postgres.
+You need Python 3.11+, Node 22.22+ and Postgres.
 
 ```bash
 createdb workout_timer

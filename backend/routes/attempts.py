@@ -123,7 +123,7 @@ def history() -> Response:
                     "total_exercises": a.total_exercises,
                     "exercises_completed": a.exercises_completed,
                     "duration_seconds": a.duration_seconds,
-                    "started_at": a.started_at.isoformat() + "Z",
+                    "started_at": a.started_at.isoformat() + "Z" if a.started_at else None,
                 }
                 for a, w in rows[:200]
             ],

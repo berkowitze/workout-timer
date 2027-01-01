@@ -1,15 +1,15 @@
 [project]
 name = "workout-timer-backend"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 [tool.black]
 line-length = 100
-target-version = ["py310", "py311", "py312"]
+target-version = ["py311", "py312"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 extend-exclude = ["migrations/versions"]
 
 [tool.ruff.lint]
@@ -30,7 +30,7 @@ ignore = [
 known-first-party = ["app", "config", "db", "errors", "evals", "models", "parsing", "ratelimit", "routes", "services", "tests"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_ignores = true
 disallow_untyped_defs = true
