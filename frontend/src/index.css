@@ -254,6 +254,28 @@
   transform-origin: left;
   animation: working 0.9s cubic-bezier(0.3, 0, 0.2, 1) infinite alternate;
 }
+
+/* Buddy's snores, smallest first. */
+@keyframes snore {
+  from {
+    opacity: 0;
+    transform: translate(-3px, 4px);
+  }
+  40%,
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.group:hover .zzz > * {
+  animation: snore 1.8s ease-out infinite backwards;
+}
+.group:hover .zzz > :nth-child(2) {
+  animation-delay: 0.3s;
+}
+.group:hover .zzz > :nth-child(3) {
+  animation-delay: 0.6s;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
