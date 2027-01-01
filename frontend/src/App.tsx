@@ -10,6 +10,7 @@ import Run from "./pages/Run";
 import WorkoutPage from "./pages/Workout";
 import { controls, getSession, useSession } from "./timer/session";
 import { AuthDialog } from "./ui/AuthForm";
+import { DeleteAccountDialog } from "./ui/DeleteAccountDialog";
 import { Icon } from "./ui/Icon";
 import { Menu } from "./ui/Menu";
 import { Page } from "./ui/Page";
@@ -74,6 +75,7 @@ function Header() {
   const { pathname } = useLocation();
   const session = useSession();
   const [settings, setSettings] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const unfinished = session && session.run.status !== "done";
   const tab = ({ isActive }: { isActive: boolean }) =>
     `inline-flex min-h-11 items-center px-1 font-bold min-[390px]:px-1.5 sm:px-3 ${isActive ? "underline decoration-4 underline-offset-8" : "text-soft hover:text-ink"}`;
@@ -126,6 +128,7 @@ function Header() {
                   );
                 },
               },
+              { label: "Delete account", danger: true, onSelect: () => setDeleting(true) },
             ]}
           />
         ) : pathname === "/login" ? null : (
@@ -144,6 +147,9 @@ function Header() {
             <span className="underline decoration-2 underline-offset-4">Go back to it</span>
           </Link>
         </div>
+      )}
+      {user && deleting && (
+        <DeleteAccountDialog email={user.email} onClose={() => setDeleting(false)} />
       )}
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}
     </header>
