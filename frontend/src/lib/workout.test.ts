@@ -5,6 +5,8 @@ import {
   formatSeconds,
   formatTotal,
   parseDuration,
+  splitAmount,
+  summary,
   type Exercise,
 } from "./workout";
 
@@ -76,4 +78,41 @@ it("totals a workout", () => {
   expect(total(reps())).toBe("about 1 min");
   expect(total(reps(5, "km"))).toBe("about 28 min");
   expect(total(reps(400, "meters"))).toBe("about 2 min");
+});
+
+it("moves a long unit out of the block", () => {
+  const split = (count: number | undefined, unit: string) =>
+    splitAmount({ type: "numeric", name: "x", count, unit });
+  expect(split(200, "meters")).toEqual({ amount: "200 m" });
+  expect(split(12, "each side")).toEqual({ amount: "12", unit: "each side" });
+  expect(split(undefined, "cal")).toEqual({ amount: "max", unit: "cal" });
+  expect(splitAmount({ type: "rest", duration: 90 })).toEqual({ amount: "1:30" });
+});
+
+const named = (...names: string[]): Exercise[] =>
+  names.map((name) => ({ type: "timed", name, duration: 30 }));
+
+it("sums up what is in a workout", () => {
+  expect(summary(named("squats"))).toBe("Squats");
+  expect(summary(named("squats", "Push-ups"))).toBe("Squats and push-ups");
+  expect(summary(named("squats", "push-ups", "KB swings"))).toBe("Squats, push-ups and KB swings");
+  expect(summary(named("squats", "push-ups", "plank", "lunges", "dips"))).toBe(
+    "Squats, push-ups, plank and 2 more"
+  );
+});
+
+it("sums up each name once, through rounds, skipping rest and blanks", () => {
+  const exercises: Exercise[] = [
+    ...named("squats", " "),
+    {
+      type: "loop",
+      rounds: 3,
+      exercises: [
+        { type: "rest", duration: 10 },
+        { type: "loop", rounds: 2, exercises: named("Squats", "plank") },
+      ],
+    },
+  ];
+  expect(summary(exercises)).toBe("Squats and plank");
+  expect(summary(named(""))).toBe("");
 });

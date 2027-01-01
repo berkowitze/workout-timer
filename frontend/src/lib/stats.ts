@@ -25,3 +25,27 @@ export function stats(runs: HistoryRun[], now = new Date()) {
     streak,
   };
 }
+
+const heading = (d: Date, now: Date) => {
+  const day = (back: number) =>
+    dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back));
+  if (dayKey(d) === day(0)) return "Today";
+  if (dayKey(d) === day(1)) return "Yesterday";
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+};
+
+/** Runs under a heading for each day, keeping the order they came in. */
+export function byDay(runs: HistoryRun[], now = new Date()) {
+  const days: { day: string; runs: HistoryRun[] }[] = [];
+  for (const run of runs) {
+    const day = heading(new Date(run.started_at), now);
+    if (days.at(-1)?.day === day) days.at(-1)!.runs.push(run);
+    else days.push({ day, runs: [run] });
+  }
+  return days;
+}

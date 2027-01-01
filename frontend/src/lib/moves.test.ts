@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { moveFor, type Move } from "./moves";
+import { lastMove, moveFor, type Move } from "./moves";
 
 it("finds the drawing for the ways people write exercises", () => {
   const cases: [string, Move][] = [
@@ -60,4 +60,11 @@ it("falls back to the library's name, then to flexing", () => {
   expect(moveFor("prone hold", "Plank")).toBe("plank");
   expect(moveFor("zorbing")).toBe("flex");
   expect(moveFor("")).toBe("flex");
+});
+
+it("acts out the last exercise written about", () => {
+  expect(lastMove("3 rounds\n20 air squats\n45s plank\n1 min rest")).toBe("plank");
+  expect(lastMove("45s squats, 15s rest; 10 push-ups. ")).toBe("pushUp");
+  expect(lastMove("20 minute HIIT")).toBe("flex");
+  expect(lastMove("")).toBe("flex");
 });
