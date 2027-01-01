@@ -1,7 +1,7 @@
 """Password reset links
 
 Revision ID: a91e5c7f2d34
-Revises: f7b20d4a918c
+Revises: a91e6c2f5d38
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "a91e5c7f2d34"
-down_revision: str | None = "f7b20d4a918c"
+down_revision: str | None = "a91e6c2f5d38"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
