@@ -28,7 +28,7 @@ import {
 } from "../lib/draft";
 import { guestId } from "../lib/id";
 import { TEMPLATES } from "../lib/templates";
-import { expand, formatTotal, toText } from "../lib/workout";
+import { expand, formatTotal, toText, type Exercise } from "../lib/workout";
 import { begin } from "../timer/session";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
@@ -244,6 +244,14 @@ const submitOnEnter = (onSubmit: () => void) => (e: React.KeyboardEvent) => {
 
 function Blank({ text, setText, parser, onSubmit }: AskProps) {
   const previous = usePreviousDraft();
+
+  // Whatever is in the box describes some other workout, so it must not follow this one
+  // into the change box. Starting over brings it back.
+  const openTimer = (name: string, exercises: Exercise[]) => {
+    openInEditor(name, exercises, undefined, text);
+    setText("");
+  };
+
   return (
     <div className="mx-auto max-w-2xl px-4 pt-8 pb-16 sm:pt-16">
       {previous && previous.nodes.length > 0 && !parser.busy && (
@@ -312,7 +320,7 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
                 <li key={t.name}>
                   <button
                     className="group w-full text-left"
-                    onClick={() => openInEditor(t.name, t.exercises)}
+                    onClick={() => openTimer(t.name, t.exercises)}
                   >
                     <span className="flex items-baseline justify-between gap-3 pb-1.5">
                       <span className="text-lg font-bold group-hover:underline">{t.name}</span>
@@ -326,7 +334,7 @@ function Blank({ text, setText, parser, onSubmit }: AskProps) {
           </ul>
           <button
             className="btn btn-line mt-8"
-            onClick={() => openInEditor("My workout", [{ type: "timed", name: "", duration: 30 }])}
+            onClick={() => openTimer("My workout", [{ type: "timed", name: "", duration: 30 }])}
           >
             Build it by hand
           </button>

@@ -77,15 +77,23 @@ export function markSaved(workout: { id: string; name: string; exercises: Exerci
   }));
 }
 
-/** Put a workout on the board. Pass `ownId` when saving should update that workout. */
-export function openInEditor(name: string, exercises: Exercise[], ownId?: string): void {
+/**
+ * Put a workout on the board. Pass `ownId` when saving should update that workout, and
+ * `prompt` for words that starting over should bring back.
+ */
+export function openInEditor(
+  name: string,
+  exercises: Exercise[],
+  ownId?: string,
+  prompt?: string
+): void {
   editDraft({
     name,
     nodes: withIds(exercises),
     savedId: ownId ?? null,
     saved: ownId ? canonical(name, exercises) : null,
     sessionId: undefined,
-    prompt: undefined,
+    prompt,
   });
 }
 
