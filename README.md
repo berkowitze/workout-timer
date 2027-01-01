@@ -53,6 +53,7 @@ cd backend && venv/bin/python -m evals.run -v     # parsing accuracy, calls the 
 - `backend/parsing/`: text to workout. `evals/` measures it.
 - `backend/services/sessions.py`: sign-in state.
 - `backend/services/ai_budget.py`: what the AI may cost. Add a price there when adding a model.
+- `backend/services/previews.py`: what a shared link looks like in a chat. Needs the built frontend, so not `npm run dev`.
 - `frontend/src/timer/engine.ts`: the clock, as pure functions. `session.ts` connects it to sound, speech and saving.
 - `frontend/src/lib/workout.ts`: the workout format and everything worked out from it.
 

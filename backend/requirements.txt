@@ -10,4 +10,5 @@ pydantic==2.12.5
 anthropic==0.84.0
 openai==2.21.0
 python-dotenv==1.0.0
+Pillow==12.3.0  # preview images for shared links
 gunicorn==21.2.0

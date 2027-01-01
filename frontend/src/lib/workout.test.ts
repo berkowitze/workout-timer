@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { expand, formatAmount, formatSeconds, formatTotal, parseDuration } from "./workout";
+import {
+  expand,
+  formatAmount,
+  formatSeconds,
+  formatTotal,
+  parseDuration,
+  type Exercise,
+} from "./workout";
 
 it("parses the ways people write durations", () => {
   const cases: [string, number | null][] = [
@@ -49,4 +56,24 @@ it("tracks nested rounds", () => {
     "2.2",
   ]);
   expect(formatTotal(steps)).toBe("2 min");
+});
+
+it("totals a workout", () => {
+  // The same cases as in backend/tests/test_sharing.py, which writes link previews.
+  const total = (...exercises: Exercise[]) => formatTotal(expand(exercises));
+  const timed = (duration: number): Exercise => ({ type: "timed", name: "x", duration });
+  const reps = (count?: number, unit?: string): Exercise => ({
+    type: "numeric",
+    name: "x",
+    count,
+    unit,
+  });
+  expect(total(timed(45))).toBe("45s");
+  expect(total(timed(60), timed(60))).toBe("2 min");
+  expect(total(timed(60), timed(30))).toBe("1:30");
+  expect(total(timed(3600), timed(300))).toBe("1:05:00");
+  expect(total(reps(20))).toBe("about 1 min");
+  expect(total(reps())).toBe("about 1 min");
+  expect(total(reps(5, "km"))).toBe("about 28 min");
+  expect(total(reps(400, "meters"))).toBe("about 2 min");
 });

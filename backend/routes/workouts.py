@@ -37,6 +37,17 @@ def clean_exercises(raw: Any) -> list[dict[str, Any]]:
         raise ApiError(400, "That workout has a step that isn't valid.", "bad_workout") from e
 
 
+def _visibility(data: dict[str, Any], now: str = "private") -> str:
+    if "visibility" in data:
+        if data["visibility"] not in ("private", "link", "public"):
+            raise ApiError(400, "visibility must be private, link or public.", "bad_request")
+        return str(data["visibility"])
+    # Tabs opened before link sharing existed send this instead.
+    if data.get("is_shared") is True:
+        return "public"
+    return "private" if "is_shared" in data and now == "public" else now
+
+
 def _json(workout: Workout, user: User | None, runs: int | None = None) -> dict[str, Any]:
     data = workout.to_dict()
     data["is_mine"] = bool(user and workout.user_id == user.id)
@@ -99,7 +110,7 @@ def create_workout() -> ResponseReturnValue:
         exercises=clean_exercises(data.get("exercises")),
         user_id=user.id,
         is_saved=True,
-        is_shared=data.get("is_shared") is True,
+        visibility=_visibility(data),
     )
     db = get_db()
     db.add(workout)
@@ -112,7 +123,7 @@ def get_workout(workout_id: str) -> Response:
     user = current_user()
     workout = get_db().get(Workout, parse_id(workout_id))
     mine = bool(workout and user and workout.user_id == user.id)
-    if workout is None or workout.deleted_at or not (workout.is_shared or mine):
+    if workout is None or workout.deleted_at or not (workout.is_open or mine):
         raise ApiError(404, "This workout was deleted or is private.", "not_found")
     return jsonify(_json(workout, user))
 
@@ -126,8 +137,7 @@ def update_workout(workout_id: str) -> Response:
         workout.name = clean_name(data["name"])
     if "exercises" in data:
         workout.exercises = clean_exercises(data["exercises"])
-    if "is_shared" in data:
-        workout.is_shared = data["is_shared"] is True
+    workout.visibility = _visibility(data, workout.visibility)
     workout.is_saved = True
     get_db().commit()
     return jsonify(_json(workout, current_user()))
@@ -137,6 +147,6 @@ def update_workout(workout_id: str) -> Response:
 def delete_workout(workout_id: str) -> ResponseReturnValue:
     workout = _owned(workout_id)
     workout.deleted_at = func.now()
-    workout.is_shared = False
+    workout.visibility = "private"
     get_db().commit()
     return "", 204

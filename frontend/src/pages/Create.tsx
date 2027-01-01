@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Editor } from "../editor/Editor";
 import { withIds } from "../editor/tree";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, type SavedWorkout } from "../lib/api";
 import {
   currentUser,
   refreshUser,
@@ -147,7 +147,7 @@ export default function Create() {
   const draft = useDraft();
   const parser = useParser();
   const [text, setText] = useState(resume?.kind === "parse" ? resume.text : "");
-  const [sharing, setSharing] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<SavedWorkout | null>(null);
   const empty = draft.nodes.length === 0;
 
   const submit = async (value = text) => {
@@ -168,14 +168,16 @@ export default function Create() {
     setPending(null);
     const now = getDraft();
     const body = { name: now.name.trim() || "Workout", exercises: draftExercises(now) };
-    const shared = share || now.isShared;
     try {
-      const saved = now.savedId
-        ? await api.updateWorkout(now.savedId, { ...body, is_shared: shared })
-        : await api.createWorkout({ ...body, is_shared: shared });
+      // Saving leaves who can see it alone.
+      let saved = now.savedId
+        ? await api.updateWorkout(now.savedId, body)
+        : await api.createWorkout({ ...body, visibility: share ? "link" : "private" });
+      if (share && saved.visibility === "private")
+        saved = await api.updateWorkout(saved.id, { visibility: "link" });
       if (!now.name.trim()) editDraft({ name: saved.name });
       markSaved(saved);
-      if (share) setSharing(saved.id);
+      if (share) setSharing(saved);
       else toast("Saved to your library");
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
@@ -219,7 +221,9 @@ export default function Create() {
           }}
         />
       )}
-      {sharing && <ShareDialog id={sharing} name={draft.name} onClose={() => setSharing(null)} />}
+      {sharing && (
+        <ShareDialog workout={sharing} onChange={setSharing} onClose={() => setSharing(null)} />
+      )}
     </>
   );
 }

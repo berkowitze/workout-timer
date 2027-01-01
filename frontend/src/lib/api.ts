@@ -5,11 +5,13 @@ export interface User {
   email: string;
   is_admin: boolean;
 }
+/** "link" means anyone who has the link can open it, but it is listed nowhere. */
+export type Visibility = "private" | "link" | "public";
 export interface SavedWorkout {
   id: string;
   name: string;
   exercises: Exercise[];
-  is_shared: boolean;
+  visibility: Visibility;
   is_mine: boolean;
   created_at: string | null;
   runs?: number;
@@ -136,11 +138,11 @@ export const api = {
     );
   },
   getWorkout: (id: string) => request<SavedWorkout>("GET", `/workouts/${encodeURIComponent(id)}`),
-  createWorkout: (body: { name: string; exercises: Exercise[]; is_shared?: boolean }) =>
+  createWorkout: (body: { name: string; exercises: Exercise[]; visibility?: Visibility }) =>
     request<SavedWorkout>("POST", "/workouts", body),
   updateWorkout: (
     id: string,
-    body: { name?: string; exercises?: Exercise[]; is_shared?: boolean }
+    body: { name?: string; exercises?: Exercise[]; visibility?: Visibility }
   ) => request<SavedWorkout>("PATCH", `/workouts/${id}`, body),
   deleteWorkout: (id: string) => request<void>("DELETE", `/workouts/${id}`),
 

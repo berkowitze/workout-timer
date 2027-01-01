@@ -43,7 +43,7 @@ def start_attempt() -> ResponseReturnValue:
     if data.get("workout_id"):
         workout = db.get(Workout, parse_id(str(data["workout_id"])))
         mine = workout is not None and user is not None and workout.user_id == user.id
-        if workout is None or workout.deleted_at or not (workout.is_shared or mine):
+        if workout is None or workout.deleted_at or not (workout.is_open or mine):
             workout = None  # deleted or unshared since it was opened: still worth recording
     if workout is None:
         name = data.get("name")
